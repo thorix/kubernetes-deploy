@@ -131,19 +131,16 @@ mcpAddons:
 # enough for a kopf operator holding CRD caches for ~28k HealthCheck objects.
 # Re-enabled with 4x that limit.
 #
-# cleanupCompletedChecks is deliberately OFF for now. 28,300 completed
-# HealthCheck objects accumulated while the operator was down, and turning
-# cleanup on at the same time as the operator would have it try to prune all
-# of them on first reconcile -- a deletion burst this etcd does not need while
-# we are still confirming the operator is stable. Turn it on as a separate,
-# deliberate step once scheduled checks are running cleanly.
+# Completed HealthCheck objects are pruned after completedCheckTTLHours.
+# Without cleanup they accumulate without bound, and the operator re-runs
+# unfinished ones on every restart, which floods the LLM backend.
 operator:
   enabled: true
   logLevel: INFO
   holmesApiTimeout: 300
   maxHistoryItems: 10
-  cleanupCompletedChecks: false
-  completedCheckTTLHours: 48
+  cleanupCompletedChecks: true
+  completedCheckTTLHours: 24
   resources:
     requests:
       memory: 512Mi
