@@ -1,4 +1,8 @@
-# OOM detection - runs every 15 minutes
+# Schedules are UTC: 13:00, 19:00 and 01:00 are 6 AM, noon and 6 PM Denver
+# (standard time). Each check is an LLM investigation on the shared GPU, so
+# keep them sparse and staggered.
+
+# OOM detection - 3x a day
 # Checks for OOMKilled containers and analyzes memory usage patterns
 apiVersion: holmesgpt.dev/v1alpha1
 kind: ScheduledHealthCheck
@@ -6,17 +10,17 @@ metadata:
   name: oom-detection
   namespace: holmesgpt
 spec:
-  schedule: "*/15 * * * *"
+  schedule: "10 1,13,19 * * *"
   enabled: true
   query: >-
-    Check if any containers have been OOMKilled in the last 30 minutes.
+    Check if any containers have been OOMKilled in the last 8 hours.
     If so, analyze their memory usage trends from Prometheus, check the current
     resource limits, and recommend appropriate memory request and limit values.
     Focus on the immich namespace but check all namespaces.
   timeout: 120
   mode: monitor
 ---
-# Pod health check - runs every 10 minutes
+# Pod health check - 3x a day
 # Checks for CrashLoopBackOff, pending pods, and restart storms
 apiVersion: holmesgpt.dev/v1alpha1
 kind: ScheduledHealthCheck
@@ -24,7 +28,7 @@ metadata:
   name: pod-health
   namespace: holmesgpt
 spec:
-  schedule: "*/10 * * * *"
+  schedule: "0 1,13,19 * * *"
   enabled: true
   query: >-
     Check for pods in CrashLoopBackOff, pods stuck in Pending state,
@@ -33,7 +37,7 @@ spec:
   timeout: 90
   mode: monitor
 ---
-# Storage pressure check - runs every hour
+# Storage pressure check - 2x a day
 # Monitors PVC usage and Longhorn volume health
 apiVersion: holmesgpt.dev/v1alpha1
 kind: ScheduledHealthCheck
@@ -41,7 +45,7 @@ metadata:
   name: storage-health
   namespace: holmesgpt
 spec:
-  schedule: "0 * * * *"
+  schedule: "30 1,13 * * *"
   enabled: true
   query: >-
     Check PVC usage across all namespaces using Prometheus metrics.
@@ -50,7 +54,7 @@ spec:
   timeout: 90
   mode: monitor
 ---
-# Immich-specific health check - runs every 30 minutes
+# Immich-specific health check - 2x a day
 # Monitors all Immich components for issues
 apiVersion: holmesgpt.dev/v1alpha1
 kind: ScheduledHealthCheck
@@ -58,7 +62,7 @@ metadata:
   name: immich-health
   namespace: holmesgpt
 spec:
-  schedule: "*/30 * * * *"
+  schedule: "20 1,13 * * *"
   enabled: true
   query: >-
     Check the health of all components in the immich namespace:
