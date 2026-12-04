@@ -12,8 +12,8 @@ image:
 
 replicaCount: 1
 
-podAnnotations:
-  configmap-hash: "20260923-frigate-skeleton-mask"
+# No manual config hash needed: simple-service adds a checksum/config pod
+# annotation, so a change to config.yml in the config repo rolls the pod.
 
 # Use Recreate strategy - only one instance should access recordings PVC
 strategy:

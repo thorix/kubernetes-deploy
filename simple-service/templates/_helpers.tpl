@@ -69,3 +69,22 @@ Get the target port for the service
 {{- .Values.containerPort | default 8080 }}
 {{- end }}
 {{- end }}
+
+{{/*
+Pod template annotations: podAnnotations plus checksum/config, a hash of the
+rendered ConfigMap. Changing the ConfigMap changes the pod template, so the
+workload rolls and picks up the new config. Without it, a ConfigMap edit only
+changes the object; a pod that reads config at startup (or copies it in an
+initContainer) keeps running the old one. Opt out with
+configMap.rolloutOnChange: false for apps that hot-reload their config.
+*/}}
+{{- define "simple-service.podAnnotations" -}}
+{{- $annotations := deepCopy (.Values.podAnnotations | default dict) -}}
+{{- $cm := .Values.configMap | default dict -}}
+{{- if and $cm.enabled (ne (toString $cm.rolloutOnChange) "false") -}}
+{{- $_ := set $annotations "checksum/config" (include (print $.Template.BasePath "/configmap.yaml") . | sha256sum) -}}
+{{- end -}}
+{{- with $annotations -}}
+{{ toYaml . }}
+{{- end -}}
+{{- end -}}
