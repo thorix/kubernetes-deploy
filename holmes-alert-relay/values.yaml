@@ -16,12 +16,9 @@ image:
 
 command: ["python", "/app/relay.py"]
 
-# The relay reads /app/relay.py once at process start, so updating the
-# ConfigMap alone changes the file on disk while the running pod keeps
-# executing the old code -- a merged fix that silently never takes effect.
-# Bump this whenever configMap.files.relay.py changes, same as frigate.
+# The relay reads /app/relay.py once at process start. simple-service adds a
+# checksum/config pod annotation, so a change to relay.py rolls the pod.
 podAnnotations:
-  configmap-hash: "20261102-relay-input-checks"
   prometheus.io/scrape: "true"
   prometheus.io/port: "9108"
   prometheus.io/path: /metrics

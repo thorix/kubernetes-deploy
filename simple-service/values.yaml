@@ -113,6 +113,9 @@ configMap:
   mountPath: ""
   # Specific files to mount (if mountPath is set)
   files: {}
+  # Roll the pods when the rendered ConfigMap changes (checksum/config pod
+  # annotation). Set false only for apps that hot-reload their config.
+  rolloutOnChange: true
 
 # Resource limits
 resources:
