@@ -10,7 +10,7 @@ strategy:
 
 image:
   repository: harbor.lan/library/window-lights
-  tag: "v0.1.0"
+  tag: "v0.2.0"
   pullPolicy: IfNotPresent
 
 # ENTRYPOINT is `wl serve` (binds 0.0.0.0:8080). State is rebuilt from git on start.
