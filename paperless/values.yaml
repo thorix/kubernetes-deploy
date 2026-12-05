@@ -19,6 +19,10 @@ env:
   value: "redis://paperless-redis.paperless.svc.cluster.local:6379"
 - name: PAPERLESS_URL
   value: "https://paperless.lan"
+# In-cluster clients (paperless-gpt, paperless-ai-next) call the Service DNS
+# name; v3 only accepts PAPERLESS_URL's host and loopback otherwise.
+- name: PAPERLESS_ALLOWED_HOSTS
+  value: "paperless-simple-service.paperless.svc.cluster.local"
 - name: PAPERLESS_TIME_ZONE
   value: "UTC"
 - name: PAPERLESS_OCR_LANGUAGE
@@ -82,15 +86,19 @@ httproute:
     gethomepage.dev/group: "Media"
     gethomepage.dev/icon: "paperless-ngx.png"
 
+# TCP probes: v3 validates the Host header, and kubelet HTTP probes arrive
+# with the pod IP as Host, which can't be allow-listed.
 probes:
   enabled: true
   liveness:
+    type: tcp
     path: /
     port: http
     initialDelaySeconds: 30
     periodSeconds: 10
     failureThreshold: 3
   readiness:
+    type: tcp
     path: /
     port: http
     initialDelaySeconds: 15
