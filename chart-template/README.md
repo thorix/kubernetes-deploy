@@ -57,7 +57,12 @@ httproute:
     namespace: kube-system
 ```
 
-5. Build and verify:
+5. If the service has a UI, add the Homepage auto-discovery annotations to
+   `service.annotations` — required for every user-facing service, or it won't
+   appear on the dashboard. See "Homepage discovery" in the
+   [simple-service README](../simple-service/README.md).
+
+6. Build and verify:
 
 ```bash
 helm dependency update ./my-app

@@ -23,6 +23,14 @@ service:
   type: ClusterIP
   port: 3456
   targetPort: 3456
+  annotations:
+    # Homepage auto-discovery
+    gethomepage.dev/enabled: "true"
+    gethomepage.dev/name: "Vikunja"
+    gethomepage.dev/description: "Task tracker"
+    gethomepage.dev/group: "Services"
+    gethomepage.dev/icon: "vikunja.png"
+    gethomepage.dev/href: "https://tasks.lan"
 
 httproute:
   enabled: true

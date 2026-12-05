@@ -104,6 +104,28 @@ resources:
 | `service.targetPort` | Target port (defaults to containerPort) | `""` |
 | `service.annotations` | Service annotations | `{}` |
 
+#### Homepage discovery — required for user-facing services
+
+Every service a person reaches in a browser (anything with an HTTPRoute and a
+UI) must carry the Homepage auto-discovery annotations on its Service, or it is
+invisible on the dashboard:
+
+```yaml
+service:
+  annotations:
+    gethomepage.dev/enabled: "true"
+    gethomepage.dev/name: "My App"
+    gethomepage.dev/description: "One-line description"
+    gethomepage.dev/group: "Services"  # existing groups: AI, Media, Monitoring, Infrastructure, Services, Health
+    gethomepage.dev/icon: "my-app.png"
+    gethomepage.dev/href: "https://my-app.lan"
+```
+
+The base values carry the `.lan` href. The environment overlay in
+kubernetes-config overrides only `gethomepage.dev/href` with the real external
+hostname (see vikunja or victoriametrics for the pattern). Pure APIs with no UI
+(webhooks, MCP endpoints, exporters) are exempt.
+
 ### HTTPRoute
 
 | Parameter | Description | Default |
