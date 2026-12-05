@@ -121,6 +121,8 @@ networkPolicy:
       - matchLabels:
           k8s:io.kubernetes.pod.namespace: hermes-agent
       - matchLabels:
+          k8s:io.kubernetes.pod.namespace: legal-advice-api
+      - matchLabels:
           k8s:io.kubernetes.pod.namespace: litellm
       toPorts:
       - ports:

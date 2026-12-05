@@ -1,0 +1,7 @@
+# legal-advice-api deployment using simple-service chart
+namespace: legal-advice-api
+
+helm:
+- path: simple-service
+  valuesFiles:
+  - ../legal-advice-api/values.yaml
