@@ -4,7 +4,7 @@ workloadType: StatefulSet
 
 image:
   repository: ghcr.io/paperless-ngx/paperless-ngx
-  tag: "2.20.15"
+  tag: "3.5.1"
 
 ports:
 - name: http
@@ -33,8 +33,13 @@ env:
 # Filter blank / bleed-through pages via vision model before consumption
 - name: PAPERLESS_PRE_CONSUME_SCRIPT
   value: "/scripts/pre_consume.py"
-- name: PAPERLESS_CONSUMER_POLLING
+# Polling (seconds) instead of inotify: network filesystems do not deliver
+# reliable file notifications. Renamed from CONSUMER_POLLING in v3.
+- name: PAPERLESS_CONSUMER_POLLING_INTERVAL
   value: "30"
+# v3 consumes duplicates by default; keep the v2 behaviour of rejecting them.
+- name: PAPERLESS_CONSUMER_DELETE_DUPLICATES
+  value: "true"
 - name: PAPERLESS_CONSUMER_RECURSIVE
   value: "true"
 - name: PAPERLESS_DBENGINE
