@@ -1,0 +1,122 @@
+# legal-advice-api: small FastAPI service that asks an LLM for general legal
+# guidance and withholds answers containing banned words.
+# Public base (generic + location-clean). The private overlay sets the real
+# registry and the image tag.
+# Talks only to the in-cluster LiteLLM gateway (OpenAI-compatible) with its own
+# virtual key (model-restricted, rate-limited). ClusterIP only, no HTTPRoute.
+workloadType: Deployment
+replicaCount: 1
+
+image:
+  repository: harbor.lan/library/legal-advice-api
+  tag: ""   # set in the private overlay (git short sha)
+  pullPolicy: IfNotPresent
+
+containerPort: 8000
+
+env:
+  - name: LLM_PROVIDER
+    value: "openai"
+  - name: OPENAI_BASE_URL
+    value: "http://litellm.litellm.svc.cluster.local:4000/v1"
+  - name: OPENAI_API_KEY
+    valueFrom: { secretKeyRef: { name: legal-advice-api-simple-service-litellm, key: LITELLM_API_KEY } }
+  # LiteLLM model alias.
+  - name: LLM_MODEL
+    value: "gemma3-4b"
+  - name: LLM_TIMEOUT_SECONDS
+    value: "60"
+  - name: LOG_LEVEL
+    value: "INFO"
+
+service:
+  enabled: true
+  type: ClusterIP
+  port: 8000
+  targetPort: 8000
+httproute:
+  enabled: false
+
+probes:
+  enabled: true
+  liveness:
+    type: http
+    path: /health
+    port: 8000
+    initialDelaySeconds: 10
+    periodSeconds: 30
+    failureThreshold: 3
+  readiness:
+    type: http
+    path: /health
+    port: 8000
+    initialDelaySeconds: 5
+    periodSeconds: 10
+    failureThreshold: 3
+
+# The image already runs as uid 10001 (appuser).
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: ["ALL"]
+  seccompProfile:
+    type: RuntimeDefault
+
+serviceAccount:
+  name: legal-advice-api
+  automountServiceAccountToken: false   # no k8s API access
+
+resources:
+  requests: { cpu: 50m, memory: 128Mi }
+  limits: { memory: 256Mi }
+
+# Vault: sync kv/legal-advice-api/litellm -> Secret legal-advice-api-simple-service-litellm.
+vault:
+  enabled: true
+  kubernetes:
+    role: legal-advice-api
+    serviceAccount: legal-advice-api
+  secrets:
+    litellm: legal-advice-api/litellm
+
+networkPolicy:
+  enabled: true
+  ingress:
+    gatewayOnly: false
+    # Same-namespace only; reached via kubectl port-forward.
+    customRules:
+      - fromEndpoints:
+          - matchLabels:
+              k8s:io.kubernetes.pod.namespace: legal-advice-api
+        toPorts:
+          - ports:
+              - port: "8000"
+                protocol: TCP
+  egress:
+    denyAll: true
+    allowDNS: false   # L7 DNS supplied below
+    customRules:
+      - toEndpoints:
+          - matchLabels:
+              k8s:io.kubernetes.pod.namespace: kube-system
+              k8s:k8s-app: kube-dns
+        toPorts:
+          - ports:
+              - port: "53"
+                protocol: UDP
+              - port: "53"
+                protocol: TCP
+            rules:
+              dns:
+                - matchPattern: "*"
+      # Models only, via the in-cluster LiteLLM gateway.
+      - toEndpoints:
+          - matchLabels:
+              k8s:io.kubernetes.pod.namespace: litellm
+              app.kubernetes.io/name: litellm
+        toPorts:
+          - ports:
+              - port: "4000"
+                protocol: TCP
