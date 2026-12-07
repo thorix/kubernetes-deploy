@@ -48,3 +48,17 @@ app.kubernetes.io/name: {{ include "llama-cpp.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}
 app: {{ include "llama-cpp.name" . }}
 {{- end }}
+
+{{/*
+Pod volume name for the models directory. persistentVolume mode uses a
+different name than hostPath mode: switching an existing volume's type under
+the same name fails server-side apply (and server-side diff), because the old
+hostPath field is kept next to the new persistentVolumeClaim.
+*/}}
+{{- define "llama-cpp.modelsVolumeName" -}}
+{{- if eq .Values.storage.mode "persistentVolume" -}}
+models-pv
+{{- else -}}
+models
+{{- end -}}
+{{- end }}

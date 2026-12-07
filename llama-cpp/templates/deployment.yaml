@@ -56,7 +56,7 @@ spec:
         - name: dri
           mountPath: /dev/dri
         {{- end }}
-        - name: models
+        - name: {{ include "llama-cpp.modelsVolumeName" . }}
           mountPath: {{ .Values.model.modelsDir }}
       volumes:
       {{- if and .Values.gpu.enabled .Values.gpu.driMount (not .Values.gpu.deviceResource) }}
@@ -65,7 +65,7 @@ spec:
           path: /dev/dri
           type: Directory
       {{- end }}
-      - name: models
+      - name: {{ include "llama-cpp.modelsVolumeName" . }}
         {{- if eq .Values.storage.mode "persistentVolume" }}
         persistentVolumeClaim:
           claimName: {{ include "llama-cpp.fullname" . }}-models
