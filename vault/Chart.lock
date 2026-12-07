@@ -1,6 +1,6 @@
 dependencies:
 - name: vault
   repository: https://helm.releases.hashicorp.com
-  version: 0.32.0
-digest: sha256:8f38c7f500dce4ef2b99662188584236f0bfc6c67691d76e8bedecc24219f516
-generated: "2026-01-17T00:15:21.921049676-07:00"
+  version: 0.35.0
+digest: sha256:36ab3acb9a337b15fe6ba3cb36b90507dfb454d19162d96104d4db53bc7ff854
+generated: "2026-12-07T13:32:45.869426259Z"
