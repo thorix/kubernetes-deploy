@@ -132,10 +132,6 @@ envFrom:
 - secretRef:
     name: frigate-mqtt
 
-# Privileged security context needed for GPU device access
-securityContext:
-  privileged: true
-
 # Recordings storage on SMB NAS
 persistentVolumes:
 - name: recordings
@@ -164,10 +160,6 @@ volumes:
   emptyDir:
     medium: Memory
     sizeLimit: 256Mi
-- name: dri
-  hostPath:
-    path: /dev/dri
-    type: Directory
 
 # Additional volume mounts
 volumeMounts:
@@ -177,8 +169,6 @@ volumeMounts:
   mountPath: /tmp/cache
 - name: shm
   mountPath: /dev/shm
-- name: dri
-  mountPath: /dev/dri
 
 # Vault integration for RTSP camera credentials
 vault:
