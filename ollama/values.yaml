@@ -21,6 +21,10 @@ gpu:
   driMount: true
   # Run as privileged for GPU access
   privileged: true
+  # Device-plugin resource that grants the GPU render node (e.g. devic.es/dri).
+  # When set, it is requested as a container limit, /dev/dri is not
+  # mounted, and privileged can be false.
+  deviceResource: ""
   # For NVIDIA GPUs, set runtimeClassName
   # runtimeClassName: nvidia
 

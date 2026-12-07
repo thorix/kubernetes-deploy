@@ -1,0 +1,41 @@
+{{- if eq .Values.storage.mode "persistentVolume" }}
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: {{ include "llama-cpp.fullname" . }}-models
+  labels:
+    {{- include "llama-cpp.labels" . | nindent 4 }}
+spec:
+  capacity:
+    storage: {{ .Values.storage.persistentVolume.size }}
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  volumeMode: Filesystem
+  hostPath:
+    path: {{ .Values.storage.hostPath }}
+    type: DirectoryOrCreate
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: In
+              values:
+                - {{ required "storage.persistentVolume.nodeName is required" .Values.storage.persistentVolume.nodeName }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "llama-cpp.fullname" . }}-models
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "llama-cpp.labels" . | nindent 4 }}
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: ""
+  volumeName: {{ include "llama-cpp.fullname" . }}-models
+  resources:
+    requests:
+      storage: {{ .Values.storage.persistentVolume.size }}
+{{- end }}

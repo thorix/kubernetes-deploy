@@ -1,3 +1,7 @@
+{{- $res := deepCopy .Values.resources }}
+{{- if and .Values.gpu.enabled .Values.gpu.deviceResource }}
+{{- $_ := set $res "limits" (merge (dict .Values.gpu.deviceResource 1) (default dict $res.limits)) }}
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -38,7 +42,7 @@ spec:
         - name: OLLAMA_CONTEXT_LENGTH
           value: "{{ .Values.server.contextLength }}"
         {{- end }}
-        {{- if and .Values.gpu.enabled .Values.gpu.driMount }}
+        {{- if and .Values.gpu.enabled (or .Values.gpu.driMount .Values.gpu.deviceResource) }}
         - name: OLLAMA_VULKAN
           value: "1"
         {{- end }}
@@ -47,7 +51,7 @@ spec:
           containerPort: {{ .Values.server.port }}
           protocol: TCP
         resources:
-          {{- toYaml .Values.resources | nindent 10 }}
+          {{- toYaml $res | nindent 10 }}
         {{- if .Values.gpu.enabled }}
         securityContext:
           privileged: {{ .Values.gpu.privileged }}
@@ -55,7 +59,7 @@ spec:
             type: RuntimeDefault
         {{- end }}
         volumeMounts:
-        {{- if and .Values.gpu.enabled .Values.gpu.driMount }}
+        {{- if and .Values.gpu.enabled .Values.gpu.driMount (not .Values.gpu.deviceResource) }}
         - name: dri
           mountPath: /dev/dri
         {{- end }}
@@ -76,7 +80,7 @@ spec:
           periodSeconds: 10
           timeoutSeconds: 5
       volumes:
-      {{- if and .Values.gpu.enabled .Values.gpu.driMount }}
+      {{- if and .Values.gpu.enabled .Values.gpu.driMount (not .Values.gpu.deviceResource) }}
       - name: dri
         hostPath:
           path: /dev/dri

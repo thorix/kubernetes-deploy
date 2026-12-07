@@ -31,6 +31,10 @@ gpu:
   driMount: true
   # Run as privileged for GPU access
   privileged: true
+  # Device-plugin resource that grants the GPU render node (e.g. devic.es/dri).
+  # When set, it is requested as a container limit, /dev/dri is not
+  # mounted, and privileged can be false.
+  deviceResource: ""
 
 # Node pinning (GPU node) is environment-specific -> private overlay
 # (rye/llama-cpp/values.yaml). Omitted from the base.
@@ -39,6 +43,14 @@ gpu:
 storage:
   # Host path for model cache
   hostPath: /var/mnt/local-storage/models
+  # hostPath: mount hostPath directly into the pod.
+  # persistentVolume: render a static PV (using hostPath, pinned to
+  # persistentVolume.nodeName) and a PVC, and mount the PVC.
+  mode: hostPath
+  persistentVolume:
+    # Node that holds the models directory (required in persistentVolume mode)
+    nodeName: ""
+    size: 100Gi
 
 # Resource limits
 resources:
