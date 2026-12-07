@@ -1,9 +1,10 @@
 # whisper: whisper.cpp speech-to-text server on the GPU (Vulkan backend), used
 # by podcast-trim. It receives plain WAV over HTTP and returns timestamped text.
-# GPU access mirrors ollama (privileged + the host's /dev/dri) because the
-# node's device-plugin GPU slot is held by another workload. The model is baked
-# into the image, so the pod's only egress is DNS. (A non-empty egress list is
-# what makes Cilium enforce default-deny; an empty one leaves egress open.)
+# GPU access is the shared render node, granted through a device-plugin
+# resource (devic.es/dri), so the pod is not privileged and has no hostPath.
+# The model is baked into the image, so the pod's only egress is DNS. (A
+# non-empty egress list is what makes Cilium enforce default-deny; an empty
+# one leaves egress open.)
 workloadType: Deployment
 replicaCount: 1
 strategy:
@@ -43,18 +44,8 @@ probes:
     failureThreshold: 3
 
 securityContext:
-  privileged: true
   seccompProfile:
     type: RuntimeDefault
-
-volumes:
-  - name: dri
-    hostPath:
-      path: /dev/dri
-      type: Directory
-volumeMounts:
-  - name: dri
-    mountPath: /dev/dri
 
 serviceAccount:
   create: true
@@ -63,7 +54,7 @@ serviceAccount:
 
 resources:
   requests: { cpu: 500m, memory: 2Gi }
-  limits: { memory: 6Gi }
+  limits: { memory: 6Gi, devic.es/dri: 1 }
 
 networkPolicy:
   enabled: true
