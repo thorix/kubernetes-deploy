@@ -1,3 +1,10 @@
+{{- if not (has .Values.storage.mode (list "hostPath" "persistentVolume")) }}
+{{- fail "storage.mode must be hostPath or persistentVolume" }}
+{{- end }}
+{{- $res := deepCopy .Values.resources }}
+{{- if and .Values.gpu.enabled .Values.gpu.deviceResource }}
+{{- $_ := set $res "limits" (merge (dict .Values.gpu.deviceResource 1) (default dict $res.limits)) }}
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -37,7 +44,7 @@ spec:
           containerPort: {{ .Values.server.port }}
           protocol: TCP
         resources:
-          {{- toYaml .Values.resources | nindent 10 }}
+          {{- toYaml $res | nindent 10 }}
         {{- if .Values.gpu.enabled }}
         securityContext:
           privileged: {{ .Values.gpu.privileged }}
@@ -45,20 +52,25 @@ spec:
             type: RuntimeDefault
         {{- end }}
         volumeMounts:
-        {{- if and .Values.gpu.enabled .Values.gpu.driMount }}
+        {{- if and .Values.gpu.enabled .Values.gpu.driMount (not .Values.gpu.deviceResource) }}
         - name: dri
           mountPath: /dev/dri
         {{- end }}
         - name: models
           mountPath: {{ .Values.model.modelsDir }}
       volumes:
-      {{- if and .Values.gpu.enabled .Values.gpu.driMount }}
+      {{- if and .Values.gpu.enabled .Values.gpu.driMount (not .Values.gpu.deviceResource) }}
       - name: dri
         hostPath:
           path: /dev/dri
           type: Directory
       {{- end }}
       - name: models
+        {{- if eq .Values.storage.mode "persistentVolume" }}
+        persistentVolumeClaim:
+          claimName: {{ include "llama-cpp.fullname" . }}-models
+        {{- else }}
         hostPath:
           path: {{ .Values.storage.hostPath }}
           type: DirectoryOrCreate
+        {{- end }}
