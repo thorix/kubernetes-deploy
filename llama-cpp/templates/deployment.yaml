@@ -39,6 +39,8 @@ spec:
           value: {{ .Values.model.modelsDir }}
         - name: LLAMA_ARG_HOST
           value: {{ .Values.server.host }}
+        - name: LLAMA_ARG_PORT
+          value: {{ .Values.server.port | quote }}
         ports:
         - name: http
           containerPort: {{ .Values.server.port }}
