@@ -8,7 +8,7 @@ workloadType: CronJob
 
 image:
   repository: harbor.lan/library/podcast-trim
-  tag: "v0.1.5"
+  tag: "v0.1.6"
   pullPolicy: IfNotPresent
 
 cronjob:
