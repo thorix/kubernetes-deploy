@@ -1,0 +1,135 @@
+# Link scanner API (HTTP on 8080, bearer key per person). Generic settings
+# only: the cluster overlay sets the real registry, the hostname and the
+# Vault paths.
+
+# -> resources named "link-scanner-api", so the synced Secrets are
+# link-scanner-api-cloudflare and link-scanner-api-users.
+nameOverride: link-scanner-api
+
+replicaCount: 1
+# Jobs and rate limits live in memory: never run two pods at once.
+strategy:
+  type: Recreate
+
+image:
+  repository: harbor.lan/library/link-scanner-api
+  tag: "28c7400@sha256:7d58055205857dbccaf66ffa519531ccefcd7322a4c02ff079353bc3eae4b0cd"
+
+containerPort: 8080
+
+service:
+  port: 8080
+
+env:
+- name: CF_API_TOKEN
+  valueFrom:
+    secretKeyRef:
+      name: link-scanner-api-cloudflare
+      key: api_token
+- name: CF_ACCOUNT_ID
+  valueFrom:
+    secretKeyRef:
+      name: link-scanner-api-cloudflare
+      key: account_id
+
+configMap:
+  enabled: true
+  data:
+    # Public because the free plan has no Unlisted scans; set Unlisted on a
+    # paid plan.
+    VISIBILITY: "Public"
+    USERS_DIR: /etc/link-scanner/users
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: [ALL]
+
+volumeMounts:
+- name: users
+  mountPath: /etc/link-scanner/users
+  readOnly: true
+- name: tmp
+  mountPath: /tmp
+volumes:
+# One file per person (file name = person, content = key). No items list, so
+# kubelet updates the files in place when the Secret changes. The service
+# skips the _raw key that the Vault operator adds.
+- name: users
+  secret:
+    secretName: link-scanner-api-users
+- name: tmp
+  emptyDir:
+    sizeLimit: 16Mi
+
+# HTTPRoute - disabled by default, enabled in the cluster overlay
+httproute:
+  enabled: false
+  hostname: ""
+
+probes:
+  enabled: true
+  liveness:
+    type: http
+    path: /healthz
+    port: http
+  readiness:
+    type: http
+    path: /healthz
+    port: http
+
+resources:
+  requests:
+    cpu: 20m
+    memory: 96Mi
+  limits:
+    memory: 256Mi
+
+serviceAccount:
+  create: true
+
+vault:
+  enabled: true
+  # 60s refresh plus the kubelet Secret volume sync is what makes a deleted
+  # key stop working in about 2 minutes, with no restart.
+  refreshAfter: "60s"
+  kubernetes:
+    role: link-scanner-api
+  # Paths come from the cluster overlay (cloudflare: api_token, account_id;
+  # users: one key per person).
+  secrets: {}
+
+networkPolicy:
+  enabled: true
+  ingress:
+    # Cilium gateway (HTTPRoute) only.
+    gatewayOnly: true
+  egress:
+    denyAll: true
+    allowDNS: false   # L7 DNS supplied below (required for toFQDNs)
+    customRules:
+      - toEndpoints:
+          - matchLabels:
+              k8s:io.kubernetes.pod.namespace: kube-system
+              k8s:k8s-app: kube-dns
+        toPorts:
+          - ports:
+              - port: "53"
+                protocol: UDP
+              - port: "53"
+                protocol: TCP
+            rules:
+              dns:
+                - matchPattern: "*"
+      - toFQDNs:
+          - matchName: api.cloudflare.com
+        toPorts:
+          - ports:
+              - port: "443"
+                protocol: TCP

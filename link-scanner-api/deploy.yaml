@@ -1,0 +1,7 @@
+# Link scanner API: submits a link to Cloudflare URL Scanner on behalf of a
+# phone app and returns the verdict and a screenshot. Bearer key per person.
+namespace: link-scanner-api
+helm:
+- path: simple-service
+  valuesFiles:
+  - ../link-scanner-api/values.yaml
