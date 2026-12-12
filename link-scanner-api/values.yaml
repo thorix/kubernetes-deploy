@@ -13,7 +13,7 @@ strategy:
 
 image:
   repository: harbor.lan/library/link-scanner-api
-  tag: "28c7400@sha256:7d58055205857dbccaf66ffa519531ccefcd7322a4c02ff079353bc3eae4b0cd"
+  tag: "8ddbde0@sha256:99880ada1534e0b0c6ea247039e1def2646909a16acfe83c4d7297bcfa1af96e"
 
 containerPort: 8080
 
