@@ -75,3 +75,26 @@ vault:
           key_ring    = "vault-ring"
           crypto_key  = "vault1"
         }
+
+# Optional JWT auth method for an external OIDC issuer (templates/jwt-auth.yaml).
+# Off by default. The env overlay enables it and supplies the issuer and roles.
+jwtAuth:
+  enabled: false
+  vaultAddress: http://vault.vault.svc.cluster.local:8200
+  # Mounted at auth/<path>/<name>
+  mount:
+    path: jwt
+    name: ci
+    description: ""
+    # Mount tune. Caps every token this mount issues.
+    config:
+      defaultLeaseTTL: 15m
+      maxLeaseTTL: 15m
+      listingVisibility: hidden
+  oidcDiscoveryURL: ""
+  boundIssuer: ""
+  # Each role renders a Policy named jwt-<name> and a jwt role <name>.
+  # Fields: name, policy (HCL), boundAudiences, boundClaimsType (string|glob),
+  # boundClaims, boundSubject, userClaim, claimMappings, tokenTTL,
+  # tokenMaxTTL, tokenExplicitMaxTTL (default 15m each), tokenBoundCIDRs.
+  roles: []

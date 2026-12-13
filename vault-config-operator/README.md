@@ -118,6 +118,24 @@ path "auth/kubernetes/role/*" {
   capabilities = ["create", "read", "update", "delete", "list"]
 }
 
+# Only if the vault chart's jwtAuth is enabled (mount auth/jwt/<name>).
+# Replace <name> with jwtAuth.mount.name.
+path "sys/auth" {
+  capabilities = ["read"]
+}
+path "sys/auth/jwt/<name>" {
+  capabilities = ["create", "read", "update", "delete", "sudo"]
+}
+path "sys/auth/jwt/<name>/tune" {
+  capabilities = ["read", "update", "sudo"]
+}
+path "auth/jwt/<name>/config" {
+  capabilities = ["create", "read", "update", "delete"]
+}
+path "auth/jwt/<name>/role/*" {
+  capabilities = ["create", "read", "update", "delete", "list"]
+}
+
 # KV v2 secrets engine
 path "kv/*" {
   capabilities = ["create", "read", "update", "delete", "list"]
