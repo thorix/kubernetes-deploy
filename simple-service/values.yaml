@@ -271,7 +271,7 @@ vault:
     # Token TTL in seconds
     tokenTTL: 86400
   # Create VaultStaticSecret resources (Kubernetes Secret copies) for each entry in
-  # secrets. Set false to grant the Vault role and policy read access only, for
+  # secrets, plus the VaultAuth. Set false to grant the Vault role and policy read access only, for
   # workloads that read from Vault directly.
   syncSecrets: true
   # Secrets to sync from Vault

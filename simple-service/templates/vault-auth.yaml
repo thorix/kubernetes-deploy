@@ -1,4 +1,4 @@
-{{- if .Values.vault.enabled }}
+{{- if and .Values.vault.enabled .Values.vault.syncSecrets }}
 apiVersion: secrets.hashicorp.com/v1beta1
 kind: VaultAuth
 metadata:
