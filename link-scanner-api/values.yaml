@@ -1,9 +1,11 @@
-# Link scanner API (HTTP on 8080, bearer key per person). Generic settings
+# Link scanner API (HTTP on 8080). Auth is a bearer key per person (tailnet)
+# or a Cloudflare Access JWT, set by AUTH_MODE. Generic settings
 # only: the cluster overlay sets the real registry, the hostname and the
 # Vault paths.
 
 # -> resources named "link-scanner-api", so the synced Secrets are
-# link-scanner-api-cloudflare and link-scanner-api-users.
+# link-scanner-api-cloudflare, link-scanner-api-users and
+# link-scanner-api-emails.
 nameOverride: link-scanner-api
 
 replicaCount: 1
@@ -13,7 +15,7 @@ strategy:
 
 image:
   repository: harbor.lan/library/link-scanner-api
-  tag: "9f47a47@sha256:393a50d77e08d6d3419ee764463fa3706df805b960369370b18d609ee7faeef5"
+  tag: "0cf2a08@sha256:6817dce4cd13eb3d67e44370fc683f6d997f44282326791c7557a0109c20a3d2"
 
 containerPort: 8080
 
@@ -39,6 +41,8 @@ configMap:
     # paid plan.
     VISIBILITY: "Public"
     USERS_DIR: /etc/link-scanner/users
+    AUTH_MODE: "bearer"
+    EMAILS_DIR: /etc/link-scanner/emails
 
 podSecurityContext:
   runAsNonRoot: true
@@ -55,6 +59,9 @@ volumeMounts:
 - name: users
   mountPath: /etc/link-scanner/users
   readOnly: true
+- name: emails
+  mountPath: /etc/link-scanner/emails
+  readOnly: true
 - name: tmp
   mountPath: /tmp
 volumes:
@@ -64,6 +71,12 @@ volumes:
 - name: users
   secret:
     secretName: link-scanner-api-users
+# Email to person map for JWT mode. Optional so the pod starts before the
+# Vault path exists.
+- name: emails
+  secret:
+    secretName: link-scanner-api-emails
+    optional: true
 - name: tmp
   emptyDir:
     sizeLimit: 16Mi
@@ -110,6 +123,16 @@ networkPolicy:
   ingress:
     # Cilium gateway (HTTPRoute) only.
     gatewayOnly: true
+    customRules:
+      # Cloudflare tunnel connector pods.
+      - fromEndpoints:
+          - matchLabels:
+              k8s:io.kubernetes.pod.namespace: cloudflare-tunnel
+              k8s:app.kubernetes.io/instance: cloudflare-tunnel
+        toPorts:
+          - ports:
+              - port: "8080"
+                protocol: TCP
   egress:
     denyAll: true
     allowDNS: false   # L7 DNS supplied below (required for toFQDNs)
@@ -129,6 +152,13 @@ networkPolicy:
                 - matchPattern: "*"
       - toFQDNs:
           - matchName: api.cloudflare.com
+        toPorts:
+          - ports:
+              - port: "443"
+                protocol: TCP
+      # Cloudflare Access signing keys (JWT mode).
+      - toFQDNs:
+          - matchPattern: "*.cloudflareaccess.com"
         toPorts:
           - ports:
               - port: "443"
