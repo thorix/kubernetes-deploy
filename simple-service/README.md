@@ -160,6 +160,7 @@ hostname (see vikunja or victoriametrics for the pattern). Pure APIs with no UI
 | `vault.address` | Vault server address | `http://vault.vault.svc.cluster.local:8200` |
 | `vault.skipTLSVerify` | Skip TLS verification | `true` |
 | `vault.mount` | KV secrets engine mount | `kv` |
+| `vault.syncSecrets` | Create VaultStaticSecrets; when `false` only the policy and auth role are created | `true` |
 | `vault.refreshAfter` | Secret refresh interval | `1h` |
 | `vault.kubernetes.mountPath` | Kubernetes auth mount path | `kubernetes` |
 | `vault.kubernetes.role` | Vault role name | `<release-name>` |
