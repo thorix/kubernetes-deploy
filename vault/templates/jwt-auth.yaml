@@ -1,0 +1,129 @@
+{{- /*
+  Optional JWT auth method for external OIDC issuers (for example CI workload
+  identity). Off by default. When enabled this renders:
+
+    AuthEngineMount          sys/auth/<mount.path>/<mount.name>
+    JWTOIDCAuthEngineConfig  auth/<mount.path>/<mount.name>/config
+    per role: Policy + JWTOIDCAuthEngineRole (role_type jwt)
+
+  The vault-config-operator Vault policy must allow these paths (see README).
+  All role values (audiences, claims, policy) come from the env overlay.
+*/ -}}
+{{- with .Values.jwtAuth }}
+{{- if .enabled }}
+{{- $mountPath := printf "%s/%s" (required "jwtAuth.mount.path is required" .mount.path) (required "jwtAuth.mount.name is required" .mount.name) }}
+{{- $address := .vaultAddress }}
+apiVersion: redhatcop.redhat.io/v1alpha1
+kind: AuthEngineMount
+metadata:
+  name: {{ .mount.name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "vault.labels" $ | nindent 4 }}
+spec:
+  connection:
+    address: {{ $address }}
+    tLSConfig:
+      skipVerify: true
+  authentication:
+    path: kubernetes
+    role: vault-config-operator
+    serviceAccount:
+      name: default
+  path: {{ .mount.path }}
+  type: jwt
+  {{- with .mount.description }}
+  description: {{ . | quote }}
+  {{- end }}
+  config:
+    {{- toYaml .mount.config | nindent 4 }}
+---
+apiVersion: redhatcop.redhat.io/v1alpha1
+kind: JWTOIDCAuthEngineConfig
+metadata:
+  name: {{ .mount.name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "vault.labels" $ | nindent 4 }}
+spec:
+  connection:
+    address: {{ $address }}
+    tLSConfig:
+      skipVerify: true
+  authentication:
+    path: kubernetes
+    role: vault-config-operator
+    serviceAccount:
+      name: default
+  path: {{ $mountPath }}
+  OIDCDiscoveryURL: {{ required "jwtAuth.oidcDiscoveryURL is required" .oidcDiscoveryURL | quote }}
+  boundIssuer: {{ required "jwtAuth.boundIssuer is required" .boundIssuer | quote }}
+{{- range .roles }}
+---
+apiVersion: redhatcop.redhat.io/v1alpha1
+kind: Policy
+metadata:
+  name: jwt-{{ .name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "vault.labels" $ | nindent 4 }}
+spec:
+  connection:
+    address: {{ $address }}
+    tLSConfig:
+      skipVerify: true
+  authentication:
+    path: kubernetes
+    role: vault-config-operator
+    serviceAccount:
+      name: default
+  name: jwt-{{ .name }}
+  policy: |
+    {{- required "jwtAuth.roles[].policy is required" .policy | nindent 4 }}
+---
+apiVersion: redhatcop.redhat.io/v1alpha1
+kind: JWTOIDCAuthEngineRole
+metadata:
+  name: jwt-{{ .name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "vault.labels" $ | nindent 4 }}
+spec:
+  connection:
+    address: {{ $address }}
+    tLSConfig:
+      skipVerify: true
+  authentication:
+    path: kubernetes
+    role: vault-config-operator
+    serviceAccount:
+      name: default
+  path: {{ $mountPath }}
+  name: {{ .name }}
+  roleType: jwt
+  allowedRedirectURIs: []
+  boundAudiences:
+    {{- required "jwtAuth.roles[].boundAudiences is required" .boundAudiences | toYaml | nindent 4 }}
+  boundClaimsType: {{ .boundClaimsType | default "string" }}
+  boundClaims:
+    {{- required "jwtAuth.roles[].boundClaims is required" .boundClaims | toYaml | nindent 4 }}
+  {{- with .boundSubject }}
+  boundSubject: {{ . | quote }}
+  {{- end }}
+  userClaim: {{ required "jwtAuth.roles[].userClaim is required" .userClaim }}
+  {{- with .claimMappings }}
+  claimMappings:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  tokenPolicies:
+    - jwt-{{ .name }}
+  tokenTTL: {{ .tokenTTL | default "15m" | quote }}
+  tokenMaxTTL: {{ .tokenMaxTTL | default "15m" | quote }}
+  tokenExplicitMaxTTL: {{ .tokenExplicitMaxTTL | default "15m" | quote }}
+  {{- with .tokenBoundCIDRs }}
+  tokenBoundCIDRs:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
