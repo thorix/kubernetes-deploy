@@ -47,7 +47,9 @@ spec:
     - {{- toYaml . | nindent 6 }}
     {{- end }}
     {{- else }}
-    []
+    {{- /* An empty rule section is ignored by Cilium; a single empty rule ({}) is
+         the documented way to enter egress default deny with nothing allowed. */}}
+    - {}
     {{- end }}
     {{- else }}
     {{- range .Values.networkPolicy.egress.customRules }}
