@@ -54,3 +54,67 @@ resources:
     memory: 64Mi
   limits:
     memory: 128Mi
+
+# Default-deny CiliumNetworkPolicy, both directions.
+# cloudflared is outbound-only: it dials the Cloudflare edge and proxies
+# requests to in-cluster origins. Nothing needs to reach it.
+#
+# NOTE: Helm replaces lists, it does not merge them. An overlay that sets
+# networkPolicy.egress.customRules replaces the list below, so it must
+# repeat the DNS and edge rules and then add its origin (backend) rules.
+networkPolicy:
+  enabled: true
+  ingress:
+    # An empty rule selects no peers: ingress is default-deny with no
+    # allows. Probes are disabled (probes.enabled: false) and nothing
+    # scrapes cloudflared metrics. Add a fromEntities: [host] rule on the
+    # metrics port if probes are ever turned on.
+    customRules:
+      - {}
+  egress:
+    denyAll: true
+    allowDNS: false   # L7 DNS supplied below (required for toFQDNs)
+    customRules:
+      - toEndpoints:
+          - matchLabels:
+              k8s:io.kubernetes.pod.namespace: kube-system
+              k8s:k8s-app: kube-dns
+        toPorts:
+          - ports:
+              - port: "53"
+                protocol: UDP
+              - port: "53"
+                protocol: TCP
+            rules:
+              dns:
+                - matchPattern: "*"
+      # Cloudflare edge: tunnel connections on 7844. TCP is used with
+      # --protocol http2; UDP is for quic, kept so a protocol switch does not
+      # need a policy change. Source: Cloudflare "Tunnel with firewall" docs.
+      - toFQDNs:
+          - matchName: region1.v2.argotunnel.com
+          - matchName: region2.v2.argotunnel.com
+        toPorts:
+          - ports:
+              - port: "7844"
+                protocol: TCP
+              - port: "7844"
+                protocol: UDP
+      # Same edge, by the published address ranges. cloudflared holds its
+      # edge connections for days and resolves the edge only at connect
+      # time, so an FQDN-only rule can miss live connections whose lookup
+      # predates the DNS proxy. Port 7844 only.
+      - toCIDR:
+          - 198.41.192.0/24
+          - 198.41.200.0/24
+        toPorts:
+          - ports:
+              - port: "7844"
+                protocol: TCP
+              - port: "7844"
+                protocol: UDP
+      # Not allowed on purpose (all optional per Cloudflare docs, 443):
+      # api.cloudflare.com and update.argotunnel.com (update checks;
+      # --no-autoupdate is set), pqtunnels.cloudflareresearch.com
+      # (post-quantum error reports), <team>.cloudflareaccess.com (only for
+      # the origin "access" setting, not used).
