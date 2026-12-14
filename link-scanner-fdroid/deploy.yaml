@@ -1,0 +1,7 @@
+# Link scanner F-Droid repo: static nginx server for the Android app's
+# F-Droid repository, behind HTTP basic auth.
+namespace: link-scanner-fdroid
+helm:
+- path: simple-service
+  valuesFiles:
+  - ../link-scanner-fdroid/values.yaml
