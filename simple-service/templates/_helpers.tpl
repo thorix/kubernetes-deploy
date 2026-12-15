@@ -84,6 +84,13 @@ configMap.rolloutOnChange: false for apps that hot-reload their config.
 {{- if and $cm.enabled (ne (toString $cm.rolloutOnChange) "false") -}}
 {{- $_ := set $annotations "checksum/config" (include (print $.Template.BasePath "/configmap.yaml") . | sha256sum) -}}
 {{- end -}}
+{{- if ne (toString $cm.rolloutOnChange) "false" -}}
+{{- $hasExtra := false -}}
+{{- range $_, $e := .Values.extraConfigMaps -}}{{- if $e -}}{{- $hasExtra = true -}}{{- end -}}{{- end -}}
+{{- if $hasExtra -}}
+{{- $_ := set $annotations "checksum/extra-config" (include (print $.Template.BasePath "/extra-configmaps.yaml") . | sha256sum) -}}
+{{- end -}}
+{{- end -}}
 {{- with $annotations -}}
 {{ toYaml . }}
 {{- end -}}

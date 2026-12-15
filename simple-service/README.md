@@ -153,6 +153,8 @@ hostname (see vikunja or victoriametrics for the pattern). Pure APIs with no UI
 | `configMap.files` | File contents (when mountPath set) | `{}` |
 | `extraConfigMaps` | Map of extra ConfigMaps; each key `<name>` renders `<fullname>-<name>` from its `data` map. Mount via `volumes`/`volumeMounts` | `{}` |
 
+Value files merge `extraConfigMaps` per key, so an overlay can add or override entries; set an entry to `null` to disable it (no ConfigMap is rendered). Changes to extra ConfigMaps roll the pods via the `checksum/extra-config` annotation unless `configMap.rolloutOnChange: false`.
+
 ### Vault Integration
 
 | Parameter | Description | Default |

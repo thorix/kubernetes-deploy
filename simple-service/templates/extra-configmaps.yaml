@@ -1,4 +1,5 @@
 {{- range $suffix, $cm := .Values.extraConfigMaps }}
+{{- if $cm }}
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -11,4 +12,5 @@ data:
   {{- range $key, $value := ($cm.data | default dict) }}
   {{ $key | quote }}: {{ $value | quote }}
   {{- end }}
+{{- end }}
 {{- end }}
