@@ -57,6 +57,8 @@ configMap:
     EMAILS_DIR: /etc/link-scanner/emails
     DATA_DIR: /data
     BRANDS_FILE: /etc/link-scanner/brands/brands.txt
+    # {key} is replaced with URLHAUS_AUTH_KEY by the service.
+    URLHAUS_URL_TEMPLATE: "https://urlhaus-api.abuse.ch/v2/files/exports/{key}/hostfile.txt"
 
 # PVC "link-scanner-api-data". History expires after a set time and deletes
 # must stay deleted, so use a class whose volumes stay out of the scheduled
@@ -205,6 +207,7 @@ networkPolicy:
           - matchName: cdn.jsdelivr.net
           - matchName: raw.githubusercontent.com
           - matchName: tranco-list.eu
+          - matchName: urlhaus-api.abuse.ch
         toPorts:
           - ports:
               - port: "443"
