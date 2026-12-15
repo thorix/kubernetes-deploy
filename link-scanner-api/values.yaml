@@ -2,6 +2,10 @@
 # or a Cloudflare Access JWT, set by AUTH_MODE. Generic settings
 # only: the cluster overlay sets the real registry, the hostname and the
 # Vault paths.
+#
+# Scan history and the downloaded lists live in SQLite files on one
+# ReadWriteOnce volume, so this runs as one pod only: keep replicaCount 1 and
+# the Recreate strategy.
 
 # -> resources named "link-scanner-api", so the synced Secrets are
 # link-scanner-api-cloudflare, link-scanner-api-users and
@@ -15,7 +19,7 @@ strategy:
 
 image:
   repository: harbor.lan/library/link-scanner-api
-  tag: "a726637@sha256:da59a8f9c84385604c829a19fa7644dbfed8cf1c7f6983b50b8b0da02c1fa2d7"
+  tag: "57082f7@sha256:39fe1cb0fdc368dd91321627978d37c418d0934203360c472303296401ccacd8"
 
 containerPort: 8080
 
@@ -33,6 +37,14 @@ env:
     secretKeyRef:
       name: link-scanner-api-cloudflare
       key: account_id
+# Optional: the URLhaus list is skipped until both this key and
+# URLHAUS_URL_TEMPLATE are set.
+- name: URLHAUS_AUTH_KEY
+  valueFrom:
+    secretKeyRef:
+      name: link-scanner-api-abuse-ch
+      key: auth_key
+      optional: true
 
 configMap:
   enabled: true
@@ -43,10 +55,26 @@ configMap:
     USERS_DIR: /etc/link-scanner/users
     AUTH_MODE: "bearer"
     EMAILS_DIR: /etc/link-scanner/emails
+    DATA_DIR: /data
+    BRANDS_FILE: /etc/link-scanner/brands/brands.txt
+
+# PVC "link-scanner-api-data". History expires after a set time and deletes
+# must stay deleted, so use a class whose volumes stay out of the scheduled
+# backups. The class of a bound PVC cannot be changed.
+persistence:
+  enabled: true
+  mountPath: /data
+  size: 5Gi
+  storageClass: longhorn-local-ssd
+  accessModes:
+    - ReadWriteOnce
 
 podSecurityContext:
   runAsNonRoot: true
   runAsUser: 10001
+  # Makes the data volume writable for the service user.
+  fsGroup: 10001
+  fsGroupChangePolicy: OnRootMismatch
   seccompProfile:
     type: RuntimeDefault
 securityContext:
@@ -62,6 +90,9 @@ volumeMounts:
 - name: emails
   mountPath: /etc/link-scanner/emails
   readOnly: true
+- name: brands
+  mountPath: /etc/link-scanner/brands
+  readOnly: true
 - name: tmp
   mountPath: /tmp
 volumes:
@@ -76,6 +107,12 @@ volumes:
 - name: emails
   secret:
     secretName: link-scanner-api-emails
+    optional: true
+# Own brand domains for the lookalike check, in place of the bundled
+# defaults. Optional: without this ConfigMap the defaults apply.
+- name: brands
+  configMap:
+    name: link-scanner-api-brands
     optional: true
 - name: tmp
   emptyDir:
@@ -100,7 +137,7 @@ probes:
 resources:
   requests:
     cpu: 20m
-    memory: 96Mi
+    memory: 128Mi
   limits:
     memory: 256Mi
 
@@ -159,6 +196,15 @@ networkPolicy:
       # Cloudflare Access signing keys (JWT mode).
       - toFQDNs:
           - matchPattern: "*.cloudflareaccess.com"
+        toPorts:
+          - ports:
+              - port: "443"
+                protocol: TCP
+      # Threat, shortener and Tranco lists (bulk downloads, no user data).
+      - toFQDNs:
+          - matchName: cdn.jsdelivr.net
+          - matchName: raw.githubusercontent.com
+          - matchName: tranco-list.eu
         toPorts:
           - ports:
               - port: "443"
