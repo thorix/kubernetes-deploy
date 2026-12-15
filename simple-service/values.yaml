@@ -117,6 +117,14 @@ configMap:
   # annotation). Set false only for apps that hot-reload their config.
   rolloutOnChange: true
 
+# Additional ConfigMaps, one per entry, named <fullname>-<key>.
+# Mount them with the generic volumes/volumeMounts (a configMap volume).
+extraConfigMaps: {}
+# lists:
+#   data:
+#     allow.txt: |
+#       example.com
+
 # Resource limits
 resources:
   requests:
