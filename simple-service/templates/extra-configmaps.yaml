@@ -1,0 +1,14 @@
+{{- range $suffix, $cm := .Values.extraConfigMaps }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "simple-service.fullname" $ }}-{{ $suffix }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "simple-service.labels" $ | nindent 4 }}
+data:
+  {{- range $key, $value := ($cm.data | default dict) }}
+  {{ $key | quote }}: {{ $value | quote }}
+  {{- end }}
+{{- end }}

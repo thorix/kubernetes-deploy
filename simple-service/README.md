@@ -151,6 +151,7 @@ hostname (see vikunja or victoriametrics for the pattern). Pure APIs with no UI
 | `configMap.data` | Key-value pairs for env vars | `{}` |
 | `configMap.mountPath` | Mount as files at this path | `""` |
 | `configMap.files` | File contents (when mountPath set) | `{}` |
+| `extraConfigMaps` | Map of extra ConfigMaps; each key `<name>` renders `<fullname>-<name>` from its `data` map. Mount via `volumes`/`volumeMounts` | `{}` |
 
 ### Vault Integration
 
