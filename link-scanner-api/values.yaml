@@ -19,7 +19,7 @@ strategy:
 
 image:
   repository: harbor.lan/library/link-scanner-api
-  tag: "v2.1.1@sha256:270426d2fb183b231cdcc1f39b32186708ed48fa2d722dc31d519a8108ca7990"
+  tag: "v2.2.0@sha256:d9e93055db1d5a13785e3fe8f343ac3c67cbc4c6f7bc149d38fc142cc3389313"
 
 containerPort: 8080
 
@@ -44,6 +44,13 @@ env:
     secretKeyRef:
       name: link-scanner-api-abuse-ch
       key: auth_key
+      optional: true
+# Optional: without it the newest certificate is left out of the results.
+- name: CERTSPOTTER_API_KEY
+  valueFrom:
+    secretKeyRef:
+      name: link-scanner-api-certspotter
+      key: api_key
       optional: true
 
 configMap:
@@ -208,6 +215,13 @@ networkPolicy:
           - matchName: raw.githubusercontent.com
           - matchName: tranco-list.eu
           - matchName: urlhaus-api.abuse.ch
+        toPorts:
+          - ports:
+              - port: "443"
+                protocol: TCP
+      # Certificate log search: the host name only, never the full link.
+      - toFQDNs:
+          - matchName: api.certspotter.com
         toPorts:
           - ports:
               - port: "443"
