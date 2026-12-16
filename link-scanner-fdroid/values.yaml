@@ -10,7 +10,7 @@ replicaCount: 1
 
 image:
   repository: harbor.lan/library/link-scanner-fdroid
-  tag: "2.1.2@sha256:4bfbab211a4be42080c38ce74c8b554e79dcc31f2db8db4c6ecd4b41fb47c7b9"
+  tag: "2.2.0@sha256:fd4a5aff860119a9663f220a2ecb3d2562dc3a1a97ba92d90f3c357434d1323e"
 
 containerPort: 8080
 
