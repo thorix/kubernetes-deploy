@@ -569,6 +569,7 @@ networkPolicy:
           - matchName: rdap.nic.zm
           - matchName: rdap.nixiregistry.in
           - matchName: rdap.nominet.uk
+          - matchName: rdap.nic.us
           - matchName: rdap.norid.no
           - matchName: rdap.pandi.id
           - matchName: rdap.publicinterestregistry.org
@@ -578,6 +579,7 @@ networkPolicy:
           - matchName: rdap.registry.bar
           - matchName: rdap.registry.click
           - matchName: rdap.registry.cloud
+          - matchName: rdap.registry.co
           - matchName: rdap.registry.coop
           - matchName: rdap.registry.ec
           - matchName: rdap.registry.gift
