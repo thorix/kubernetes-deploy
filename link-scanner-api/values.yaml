@@ -1,5 +1,4 @@
-# Link scanner API (HTTP on 8080). Auth is a bearer key per person (tailnet)
-# or a Cloudflare Access JWT, set by AUTH_MODE. Generic settings
+# Link scanner API (HTTP on 8080). Auth is a Cloudflare Access JWT. Generic settings
 # only: the cluster overlay sets the real registry, the hostname and the
 # Vault paths.
 #
@@ -8,8 +7,7 @@
 # the Recreate strategy.
 
 # -> resources named "link-scanner-api", so the synced Secrets are
-# link-scanner-api-cloudflare, link-scanner-api-users and
-# link-scanner-api-emails.
+# link-scanner-api-cloudflare and link-scanner-api-users.
 nameOverride: link-scanner-api
 
 replicaCount: 1
@@ -19,7 +17,7 @@ strategy:
 
 image:
   repository: harbor.lan/library/link-scanner-api
-  tag: "v2.2.1@sha256:dd2153bdc44d270fbb941b3abee24dcc8c68d5d55ac9b452455926acdbcca74a"
+  tag: "v2.2.2@sha256:fd87e344adc8c2e5b6003328717356d208d3ee97f9868cc551a3d4822439a290"
 
 containerPort: 8080
 
@@ -59,9 +57,7 @@ configMap:
     # Public because the free plan has no Unlisted scans; set Unlisted on a
     # paid plan.
     VISIBILITY: "Public"
-    USERS_DIR: /etc/link-scanner/users
-    AUTH_MODE: "bearer"
-    EMAILS_DIR: /etc/link-scanner/emails
+    EMAILS_DIR: /etc/link-scanner/users
     DATA_DIR: /data
     BRANDS_FILE: /etc/link-scanner/brands/brands.txt
     # {key} is replaced with URLHAUS_AUTH_KEY by the service.
@@ -96,27 +92,18 @@ volumeMounts:
 - name: users
   mountPath: /etc/link-scanner/users
   readOnly: true
-- name: emails
-  mountPath: /etc/link-scanner/emails
-  readOnly: true
 - name: brands
   mountPath: /etc/link-scanner/brands
   readOnly: true
 - name: tmp
   mountPath: /tmp
 volumes:
-# One file per person (file name = person, content = key). No items list, so
+# One file per person (file name = person, content = Google email). No items list, so
 # kubelet updates the files in place when the Secret changes. The service
 # skips the _raw key that the Vault operator adds.
 - name: users
   secret:
     secretName: link-scanner-api-users
-# Email to person map for JWT mode. Optional so the pod starts before the
-# Vault path exists.
-- name: emails
-  secret:
-    secretName: link-scanner-api-emails
-    optional: true
 # Own brand domains for the lookalike check, in place of the bundled
 # defaults. Optional: without this ConfigMap the defaults apply.
 - name: brands
@@ -156,12 +143,12 @@ serviceAccount:
 vault:
   enabled: true
   # 60s refresh plus the kubelet Secret volume sync is what makes a deleted
-  # key stop working in about 2 minutes, with no restart.
+  # person stop working in about 2 minutes, with no restart.
   refreshAfter: "60s"
   kubernetes:
     role: link-scanner-api
   # Paths come from the cluster overlay (cloudflare: api_token, account_id;
-  # users: one key per person).
+  # users: one Google email per person).
   secrets: {}
 
 networkPolicy:
