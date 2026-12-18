@@ -167,9 +167,12 @@ vault:
 networkPolicy:
   enabled: true
   ingress:
-    # Cilium gateway (HTTPRoute) only.
-    gatewayOnly: true
+    # Reached only through the Cloudflare tunnel.
+    gatewayOnly: false
     customRules:
+      # Kubelet health probes.
+      - fromEntities:
+          - host
       # Cloudflare tunnel connector pods.
       - fromEndpoints:
           - matchLabels:
