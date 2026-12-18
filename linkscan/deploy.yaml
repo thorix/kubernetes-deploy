@@ -1,0 +1,7 @@
+# Link Scanner Go service: checks a link on behalf of a phone app and returns
+# the verdict and a screenshot.
+namespace: app-backend
+helm:
+- path: simple-service
+  valuesFiles:
+  - ../linkscan/values.yaml
