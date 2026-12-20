@@ -1,0 +1,35 @@
+# GitHub Actions Runner Scale Set registered to a single target repository.
+# Repo-scoped: only workflows in that repository can use these runners.
+
+controllerServiceAccount:
+  name: arc-systems-gha-rs-controller
+  namespace: arc-systems
+
+githubConfigUrl: "https://github.com/YOUR_ORG/YOUR_REPO"
+githubConfigSecret: arc-github-app
+
+minRunners: 0
+maxRunners: 2
+
+containerMode:
+  type: "dind"
+
+template:
+  spec:
+    containers:
+    - name: runner
+      image: ghcr.io/actions/actions-runner:2.338.2
+      command: ["/home/runner/run.sh"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: [ALL]
+        readOnlyRootFilesystem: false
+        runAsNonRoot: true
+        runAsUser: 1001
+      resources:
+        requests:
+          cpu: 500m
+          memory: 512Mi
+        limits:
+          memory: 4Gi
