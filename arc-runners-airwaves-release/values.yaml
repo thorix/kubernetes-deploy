@@ -1,0 +1,60 @@
+# GitHub Actions Runner Scale Set registered to a single target repository.
+# Release-only set: nothing else may target its runner label.
+
+controllerServiceAccount:
+  name: arc-systems-gha-rs-controller
+  namespace: arc-systems
+
+githubConfigUrl: "https://github.com/YOUR_ORG/YOUR_REPO"
+githubConfigSecret: arc-github-app
+
+minRunners: 0
+maxRunners: 1
+
+containerMode:
+  type: "dind"
+
+template:
+  spec:
+    automountServiceAccountToken: false
+    # Never share a node with pods from any other runner scale set. Those sets run
+    # privileged dind, which is effectively root on the node, so a job there could
+    # reach a job on this set that holds signing credentials. Required, not preferred.
+    affinity:
+      # Run on the same node as the Vault server so the login token and the
+      # secrets it reads never cross the node network in plain text.
+      podAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+        - topologyKey: kubernetes.io/hostname
+          namespaces: [vault]
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: vault
+              component: server
+      podAntiAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+        - topologyKey: kubernetes.io/hostname
+          labelSelector:
+            matchExpressions:
+            - key: actions.github.com/scale-set-name
+              operator: Exists
+            - key: actions.github.com/scale-set-name
+              operator: NotIn
+              values: [arc-runners-airwaves-release]
+    containers:
+    - name: runner
+      image: ghcr.io/actions/actions-runner:2.338.2
+      command: ["/home/runner/run.sh"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: [ALL]
+        readOnlyRootFilesystem: false
+        runAsNonRoot: true
+        runAsUser: 1001
+      resources:
+        requests:
+          cpu: 500m
+          memory: 512Mi
+        limits:
+          memory: 4Gi
