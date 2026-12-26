@@ -35,7 +35,10 @@ server:
           # needs both to fail together and pages the phone. Leaving them here
           # would also open a Holmes investigation for every outage and fire
           # on the single-target blips that happen several times a week.
-          expr: probe_success{instance!~"8.8.8.8|google.com"} == 0
+          #
+          # The ADS-B feed probe is excluded too: FR24FeedDisconnected (adsb-feeder
+          # group) owns it, with a longer wait suited to a Wi-Fi host.
+          expr: probe_success{instance!~"8.8.8.8|google.com", job!="adsb-fr24"} == 0
           for: 2m
           labels:
             severity: critical
@@ -783,6 +786,76 @@ server:
           annotations:
             summary: "Internet reachability probe is missing"
             description: "A WAN probe series (8.8.8.8 or google.com) is missing. InternetDown cannot fire until both return. Check the blackbox exporter and the blackbox-ping scrape job."
+
+      # ADS-B feeder: a readsb decoder and fr24feed on a small single-board
+      # host. Matches the adsb-readsb, adsb-node and adsb-fr24 scrape jobs in
+      # the config repo. This failure is silent: the host can stay up while
+      # the decoder or the feed is dead, so a reachability check alone misses
+      # it. Each rule watches one layer, and the layer rules require the host
+      # to be up, so one outage sends one alert. Waits are long because the
+      # host is on Wi-Fi and nothing here is urgent: warning, Slack only.
+      - name: adsb-feeder
+        rules:
+        - alert: ADSBFeederUnreachable
+          expr: max by (instance) (up{job=~"adsb-readsb|adsb-node"}) == 0
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "ADS-B feeder {{ $labels.instance }} is unreachable"
+            description: "Neither readsb stats nor node_exporter has answered for 15m. Power, Wi-Fi or a dead SD card. Logs are RAM-only, so the last minutes before the outage are in this host's node_* history, not on the box."
+        # readsb_uptime advances on every stats write. If it stops changing the
+        # decoder is dead or hung while lighttpd still serves the last file.
+        # The second clause covers the stats page itself failing while the
+        # host is up.
+        - alert: ADSBDecoderDown
+          expr: (changes(readsb_uptime{job="adsb-readsb"}[15m]) == 0) or on(instance) (up{job="adsb-readsb"} == 0 and on(instance) up{job="adsb-node"} == 1)
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "readsb decoder on {{ $labels.instance }} is down or hung"
+            description: "The host is up but readsb stats have stopped updating. Check `systemctl status readsb` and `journalctl -u readsb`."
+        # readsb_messages_valid is a per-minute gauge, not a counter. Zero for
+        # two hours means the radio, antenna or USB link is dead, even though
+        # the decoder process is running. Two hours rides out quiet overnight
+        # traffic.
+        - alert: ADSBNoMessages
+          expr: max_over_time(readsb_messages_valid{job="adsb-readsb"}[2h]) == 0
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "ADS-B feeder {{ $labels.instance }} has decoded nothing for 2h"
+            description: "readsb is running but has decoded no valid messages for 2 hours. Check the SDR is on USB (`lsusb`), then the antenna and filter."
+        - alert: FR24FeedDisconnected
+          expr: probe_success{job="adsb-fr24"} == 0 and on(instance) up{job="adsb-node"} == 1
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: "FR24 feed on {{ $labels.instance }} is not connected"
+            description: "fr24feed's status page has not reported feed_status connected for 30m while the host is up. Check `systemctl status fr24feed` and that readsb's beast output is listening."
+        # An OOM kill of the decoder is the usual way this kind of feed dies
+        # silently. 10% of RAM, sustained, is the early warning.
+        - alert: ADSBFeederMemoryLow
+          expr: node_memory_MemAvailable_bytes{job="adsb-node"} / node_memory_MemTotal_bytes{job="adsb-node"} < 0.10
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "ADS-B feeder {{ $labels.instance }} is low on memory"
+            description: "Available memory has been under 10% for 15m. An OOM kill of the decoder stops the feed with no other symptom."
+        # The rules above cannot fire if their series vanish (a scrape job
+        # removed or renamed). This catches that.
+        - alert: ADSBMetricsMissing
+          expr: absent(up{job="adsb-readsb"}) or absent(up{job="adsb-node"}) or absent(probe_success{job="adsb-fr24"})
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: "ADS-B feeder metrics are missing"
+            description: "A series the adsb-feeder rules depend on is absent, so they cannot fire. Check the adsb-* scrape jobs and the blackbox exporter."
 
 alertmanager:
   enabled: true
