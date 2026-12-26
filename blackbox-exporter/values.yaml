@@ -13,6 +13,15 @@ config:
       prober: icmp
       icmp:
         preferred_ip_protocol: ip4
+    # fr24feed's local status page answers 200 even when the feed is down,
+    # so success means the body reports the feed as connected.
+    http_fr24_connected:
+      prober: http
+      timeout: 10s
+      http:
+        preferred_ip_protocol: ip4
+        fail_if_body_not_matches_regexp:
+        - '"feed_status":"connected"'
 
 securityContext:
   capabilities:
