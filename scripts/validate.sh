@@ -34,17 +34,23 @@ for arg in "$@"; do
     esac
 done
 
-# Find all apps with deploy.yaml
+# Deploy files, one per cluster that can discover an app
+DEPLOY_FILES=(deploy.yaml deploy.chaos.yaml)
+
+# Find all apps with a deploy file, each listed once
 find_apps() {
-    find "$REPO_ROOT" -maxdepth 2 -name "deploy.yaml" -type f | while read -r f; do
+    local name
+    for name in "${DEPLOY_FILES[@]}"; do
+        find "$REPO_ROOT" -maxdepth 2 -name "$name" -type f
+    done | while read -r f; do
         dirname "$f" | xargs basename
-    done | sort
+    done | sort -u
 }
 
-# Get chart path from deploy.yaml
+# Get chart path from a deploy file
 get_chart_path() {
     local app_dir="$1"
-    local deploy_yaml="$app_dir/deploy.yaml"
+    local deploy_yaml="$2"
 
     # Extract path from helm section
     local chart_path=$(grep -A 2 "^helm:" "$deploy_yaml" | grep "path:" | head -1 | sed 's/.*path: *//' | tr -d '"' | tr -d "'")
@@ -62,7 +68,7 @@ get_chart_path() {
     fi
 }
 
-# Validate a single app
+# Validate a single app: each distinct chart its deploy files point at
 validate_app() {
     local app_name="$1"
     local app_dir="$REPO_ROOT/$app_name"
@@ -72,14 +78,40 @@ validate_app() {
         return 1
     fi
 
-    if [[ ! -f "$app_dir/deploy.yaml" ]]; then
-        echo -e "${YELLOW}SKIP: No deploy.yaml in $app_name${NC}"
+    local name deploy_files=()
+    for name in "${DEPLOY_FILES[@]}"; do
+        if [[ -f "$app_dir/$name" ]]; then
+            deploy_files+=("$name")
+        fi
+    done
+
+    if [[ ${#deploy_files[@]} -eq 0 ]]; then
+        echo -e "${YELLOW}SKIP: No deploy file in $app_name${NC}"
         return 0
     fi
 
     echo -e "${YELLOW}━━━ Validating: $app_name ━━━${NC}"
 
-    local chart_path=$(get_chart_path "$app_dir")
+    local chart_path seen=" " errors=0
+    for name in "${deploy_files[@]}"; do
+        echo "  Deploy file: $name"
+        chart_path=$(get_chart_path "$app_dir" "$app_dir/$name")
+        if [[ "$seen" == *" $chart_path "* ]]; then
+            echo "  Same chart as above, already validated"
+            continue
+        fi
+        seen+="$chart_path "
+        validate_chart "$app_name" "$chart_path" || errors=$((errors + 1))
+    done
+
+    return $errors
+}
+
+# Validate one chart with the app's values
+validate_chart() {
+    local app_name="$1"
+    local chart_path="$2"
+    local app_dir="$REPO_ROOT/$app_name"
 
     if [[ "$chart_path" == "EXTERNAL" ]]; then
         echo -e "${YELLOW}  SKIP: External chart (requires network)${NC}"
