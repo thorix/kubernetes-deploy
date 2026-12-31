@@ -1,0 +1,97 @@
+# Parakeet TDT speech-to-text (achetronic/parakeet), OpenAI-compatible API.
+# Runs on the chaos GPU node; LiteLLM calls it through the NodePort with a
+# bearer key. Audio and transcripts are private: keep the log level at info or
+# warn, never debug.
+#
+# The chaos overlay sets the Vault address and auth mount, the NetworkPolicy
+# ipBlocks, and holds replicaCount at 0 until cutover.
+
+# -> resources named "parakeet", Secret "parakeet-api", Vault role "parakeet"
+nameOverride: parakeet
+fullnameOverride: parakeet
+
+image:
+  repository: ghcr.io/achetronic/parakeet
+  # The CUDA image bakes PARAKEET_GPU=cuda and fp32 models.
+  tag: "0.12.0-cuda@sha256:075db69b2964fd4bfaac226f32c0d39a38b08be3ec33150a863ed9ffa7965d63"
+
+replicaCount: 1
+
+# One GPU: the old pod must release it before the new one can start.
+strategy:
+  type: Recreate
+
+runtimeClassName: nvidia
+priorityClassName: dictation-critical
+
+containerPort: 5092
+
+env:
+# Each worker holds its own model copy; the default is 4.
+- name: PARAKEET_WORKERS
+  value: "1"
+- name: PARAKEET_LOG_LEVEL
+  value: "info"
+# Set explicitly: a Service named "parakeet" otherwise makes Kubernetes inject
+# PARAKEET_PORT=tcp://<ip>:5092 over the image's value.
+- name: PARAKEET_PORT
+  value: "5092"
+# Bearer auth on all /v1/* endpoints; /health stays open.
+- name: PARAKEET_API_KEY
+  valueFrom:
+    secretKeyRef:
+      name: parakeet-api
+      key: PARAKEET_API_KEY
+
+# Guaranteed QoS: requests equal limits.
+resources:
+  requests:
+    cpu: "2"
+    memory: 3Gi
+    nvidia.com/gpu: 1
+  limits:
+    cpu: "2"
+    memory: 3Gi
+    nvidia.com/gpu: 1
+
+probes:
+  enabled: true
+  # Model load can take a while; allow 5 minutes before liveness applies.
+  startup:
+    path: /health
+    port: http
+    periodSeconds: 10
+    failureThreshold: 30
+  liveness:
+    path: /health
+    port: http
+  readiness:
+    path: /health
+    port: http
+
+service:
+  type: NodePort
+  # Keep the client source IP so the NetworkPolicy can match it.
+  externalTrafficPolicy: Local
+  ports:
+  - name: http
+    port: 5092
+    targetPort: 5092
+    nodePort: 30592
+
+serviceAccount:
+  create: true
+
+vault:
+  enabled: true
+  # chaos has no vault-config-operator; policy and role are managed elsewhere.
+  manageVault: false
+  kubernetes:
+    authDelegator: true
+  secrets:
+    api: parakeet/api
+
+# Deny all ingress here; the overlay adds the allowed client /32s on 5092.
+k8sNetworkPolicy:
+  enabled: true
+  ingress: []
