@@ -42,6 +42,9 @@ Requirements in the remote cluster:
   own token, so bind it to the `system:auth-delegator` ClusterRole.
 - Clients log in at mount `<path>/<name>` with a token whose audience is `vault`.
 
+Secret paths must name exact secrets (`*` and `+` are rejected). Vault tokens
+default to `tokenTTL: 3600` and `tokenMaxTTL: 86400` seconds per role.
+
 The vault-config-operator Vault policy must also allow:
 
 ```hcl

@@ -115,6 +115,8 @@ remoteKubernetesAuth:
   kubernetesCACert: ""
   # Each role renders a Policy <name> (read on the listed kv v2 secrets) and a
   # Kubernetes auth role <name> with audience vault.
-  # Fields: name, namespace, serviceAccount, secrets (kv paths without "kv/").
+  # Fields: name, namespace, serviceAccount, secrets (kv paths without "kv/",
+  # no * or + wildcards), tokenTTL (default 3600), tokenMaxTTL (default 86400),
+  # both integer seconds.
   # Role names are also global Vault policy names: do not reuse an existing one.
   roles: []

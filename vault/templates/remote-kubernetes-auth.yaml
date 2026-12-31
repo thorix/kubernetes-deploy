@@ -65,13 +65,18 @@ spec:
   kubernetesCACert: |
     {{- required "remoteKubernetesAuth.kubernetesCACert is required" .kubernetesCACert | trim | nindent 4 }}
   disableLocalCAJWT: true
-  # The operator sends false when unset. Vault would then require the legacy
-  # issuer and reject projected tokens; the remote TokenReview validates them.
+  # The operator always sends this field. true matches Vault's default; the
+  # remote TokenReview validates the token, so no issuer is pinned.
   disableISSValidation: true
 {{- range .roles }}
 {{- $role := required "remoteKubernetesAuth.roles[].name is required" .name }}
 {{- if not .secrets }}
 {{- fail "remoteKubernetesAuth.roles[].secrets is required" }}
+{{- end }}
+{{- range .secrets }}
+{{- if or (contains "*" .) (contains "+" .) }}
+{{- fail (printf "remoteKubernetesAuth.roles[].secrets must not contain * or +: %s" .) }}
+{{- end }}
 {{- end }}
 ---
 apiVersion: redhatcop.redhat.io/v1alpha1
@@ -130,6 +135,8 @@ spec:
   audience: vault
   policies:
     - {{ $role }}
+  tokenTTL: {{ .tokenTTL | default 3600 }}
+  tokenMaxTTL: {{ .tokenMaxTTL | default 86400 }}
 {{- end }}
 {{- end }}
 {{- end }}

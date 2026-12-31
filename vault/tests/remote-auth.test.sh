@@ -92,7 +92,7 @@ check(config["kubernetesHost"] == "https://chaos.lan:6443", "config host")
 check(config["kubernetesCACert"] == fixture["remoteKubernetesAuth"]["kubernetesCACert"],
       f"CA cert not preserved: {config['kubernetesCACert']!r}")
 check(config["disableLocalCAJWT"] is True, "disableLocalCAJWT")
-# The operator sends false when unset, which rejects projected SA tokens.
+# The operator always sends this field; true matches Vault's default.
 check(config["disableISSValidation"] is True, "disableISSValidation")
 check("tokenReviewerServiceAccount" not in config, "tokenReviewerServiceAccount must be unset")
 
@@ -110,6 +110,8 @@ check(role["targetServiceAccounts"] == ["parakeet"], "role service account")
 check(role["targetNamespaces"] == {"targetNamespaces": ["parakeet"]}, "role namespace")
 check(role["audience"] == "vault", "role audience")
 check(role["policies"] == ["chaos-parakeet"], "role policies")
+check((role.get("tokenTTL"), role.get("tokenMaxTTL")) == (3600, 86400),
+      f"default token TTLs: {role.get('tokenTTL')!r} {role.get('tokenMaxTTL')!r}")
 PY
 
 # Each required value must fail the render with its own message.
@@ -129,5 +131,18 @@ expect_required "$prefix.mount.path=\"\"" "$prefix.mount.path is required"
 expect_required "$prefix.mount.name=\"\"" "$prefix.mount.name is required"
 expect_required "$prefix.roles=[{\"name\":\"r\",\"namespace\":\"n\",\"serviceAccount\":\"s\",\"secrets\":[]}]" \
   "$prefix.roles[].secrets is required"
+
+# Role TTLs are overridable and stay integers.
+render -f "$tmp/fixture.yaml" --set-json \
+  "$prefix.roles=[{\"name\":\"r\",\"namespace\":\"n\",\"serviceAccount\":\"s\",\"secrets\":[\"a/b\"],\"tokenTTL\":600,\"tokenMaxTTL\":1200}]" \
+  > "$tmp/ttl.yaml"
+grep -qx '  tokenTTL: 600' "$tmp/ttl.yaml" && grep -qx '  tokenMaxTTL: 1200' "$tmp/ttl.yaml" \
+  || { echo "FAIL: token TTL override" >&2; exit 1; }
+
+# Wildcards would widen the policy grant.
+for secret in 'a/*' '*' 'a/+/b' 'a*'; do
+  expect_required "$prefix.roles=[{\"name\":\"r\",\"namespace\":\"n\",\"serviceAccount\":\"s\",\"secrets\":[\"ok/path\",\"$secret\"]}]" \
+    "$prefix.roles[].secrets must not contain * or +"
+done
 
 echo "PASS: remote-auth"
