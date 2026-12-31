@@ -1,0 +1,120 @@
+# sc2-replays service: public base (generic + location-clean).
+# Takes StarCraft II replay uploads, analyzes them and serves a review website.
+# Replays and the index live on one volume; the app makes no outgoing connections.
+workloadType: Deployment
+replicaCount: 1
+strategy:
+  type: Recreate   # single writer to the volume
+
+image:
+  repository: harbor.lan/library/sc2-replays
+  tag: "v0.1.0"
+  pullPolicy: IfNotPresent
+
+containerPort: 8080
+
+env:
+  - name: DATA_DIR
+    value: /data
+  - name: UPLOAD_TOKEN
+    valueFrom: { secretKeyRef: { name: sc2-replays-simple-service-upload, key: UPLOAD_TOKEN } }
+
+persistence:
+  enabled: true
+  mountPath: /data
+  size: 2Gi
+
+# The root filesystem is read-only, so /tmp needs its own volume.
+volumes:
+  - name: tmp
+    emptyDir:
+      sizeLimit: 64Mi
+volumeMounts:
+  - name: tmp
+    mountPath: /tmp
+
+service:
+  enabled: true
+  type: ClusterIP
+  port: 80
+  targetPort: 8080
+
+httproute:
+  enabled: true
+  hostname: ""
+  gateway:
+    name: https-gateway
+    namespace: kube-system
+
+probes:
+  enabled: true
+  liveness:
+    type: http
+    path: /healthz
+    port: 8080
+    initialDelaySeconds: 10
+    periodSeconds: 30
+    failureThreshold: 3
+  readiness:
+    type: http
+    path: /healthz
+    port: 8080
+    initialDelaySeconds: 5
+    periodSeconds: 15
+    failureThreshold: 3
+
+podSecurityContext:
+  fsGroup: 65534
+
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 65534
+  runAsGroup: 65534
+  readOnlyRootFilesystem: true
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: ["ALL"]
+  seccompProfile:
+    type: RuntimeDefault
+
+serviceAccount:
+  create: true
+  name: sc2-replays
+  automountServiceAccountToken: false   # no k8s API access
+
+resources:
+  requests: { cpu: 50m, memory: 128Mi }
+  limits: { memory: 1Gi }
+
+# Vault: sync kv/sc2-replays/upload -> Secret sc2-replays-simple-service-upload.
+vault:
+  enabled: true
+  kubernetes:
+    role: sc2-replays
+    serviceAccount: sc2-replays
+  secrets:
+    upload: sc2-replays/upload
+
+networkPolicy:
+  enabled: true
+  ingress:
+    gatewayOnly: false   # would also admit all of kube-system
+    # The gateway and the Tailscale proxy, on the app port only.
+    customRules:
+      - fromEntities:
+          - ingress
+        toPorts:
+          - ports:
+              - port: "8080"
+                protocol: TCP
+      - fromEndpoints:
+          - matchLabels:
+              k8s:io.kubernetes.pod.namespace: tailscale
+        toPorts:
+          - ports:
+              - port: "8080"
+                protocol: TCP
+  # No outgoing connections at all, DNS included.
+  egress:
+    denyAll: true
+    allowDNS: false
