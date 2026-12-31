@@ -88,8 +88,11 @@ initContainers:
     set -e
     ollama serve &
     server=$!
+    tries=0
     until ollama list >/dev/null 2>&1; do
       kill -0 "$server"
+      tries=$((tries + 1))
+      [ "$tries" -lt 120 ] || { echo "ollama did not answer after 120 tries" >&2; exit 1; }
       sleep 1
     done
     for m in $MODELS; do
@@ -159,6 +162,11 @@ extraContainers:
     readOnly: true
   - name: proxy-conf
     mountPath: /etc/nginx/conf.d
+  # subPath: mounting the directory would hide the image's own scripts.
+  - name: config
+    mountPath: /docker-entrypoint.d/05-require-key.sh
+    subPath: 05-require-key.sh
+    readOnly: true
 
 volumes:
 # envsubst writes the final config (it holds the key) here, in memory.
@@ -170,7 +178,17 @@ volumes:
 configMap:
   enabled: true
   mountPath: /etc/ollama-proxy-templates
+  # The image entrypoint skips scripts that are not executable.
+  defaultMode: 0555
   files:
+    # nginx must never start without a real key: an empty one would render
+    # "Bearer " and rest the check on header whitespace trimming.
+    05-require-key.sh: |
+      #!/bin/sh
+      if [ "${#OLLAMA_PROXY_KEY}" -lt 32 ]; then
+          echo "OLLAMA_PROXY_KEY is missing or shorter than 32 characters" >&2
+          exit 1
+      fi
     default.conf.template: |
       server {
           listen 11435;

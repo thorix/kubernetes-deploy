@@ -20,15 +20,27 @@ trap cleanup EXIT
 helm template ollama-nvidia "$REPO/simple-service" -f "$REPO/ollama-nvidia/values.yaml" \
   -n ollama-nvidia >"$TMP/rendered.yaml"
 mkdir "$TMP/templates"
-IMAGE="$(python3 -I -c '
+mkdir "$TMP/guard"
+# Prints: image, guard script mount path, ConfigMap file mode (octal).
+read -r IMAGE GUARD_PATH MODE <<<"$(python3 -I -c '
 import sys, yaml
 docs = [d for d in yaml.safe_load_all(open(sys.argv[1])) if d]
 cm = next(d for d in docs if d["kind"] == "ConfigMap" and d["metadata"]["name"] == "ollama-nvidia")
 for name, body in cm["data"].items():
     open(sys.argv[2] + "/" + name, "w").write(body)
 dep = next(d for d in docs if d["kind"] == "Deployment")
-print(next(c for c in dep["spec"]["template"]["spec"]["containers"] if c["name"] == "proxy")["image"])
-' "$TMP/rendered.yaml" "$TMP/templates")"
+spec = dep["spec"]["template"]["spec"]
+proxy = next(c for c in spec["containers"] if c["name"] == "proxy")
+mount = next((m for m in proxy["volumeMounts"] if m.get("subPath") == "05-require-key.sh"), None)
+mode = next(v for v in spec["volumes"] if v["name"] == "config")["configMap"].get("defaultMode", 0o644)
+if mount:
+    open(sys.argv[3] + "/guard.sh", "w").write(cm["data"][mount["subPath"]])
+else:
+    open(sys.argv[3] + "/guard.sh", "w").write("#!/bin/sh\n")
+print(proxy["image"], mount["mountPath"] if mount else "/docker-entrypoint.d/05-missing.sh", "%o" % mode)
+' "$TMP/rendered.yaml" "$TMP/templates" "$TMP/guard")"
+# The same file mode the kubelet would set; the entrypoint skips non-executables.
+chmod "$MODE" "$TMP/guard/guard.sh"
 # Lay the files out as a ConfigMap volume does: symlinks into a hidden directory.
 (
   cd "$TMP/templates"
@@ -50,6 +62,7 @@ export OLLAMA_PROXY_KEY="$KEY"
 run_args=(-e OLLAMA_PROXY_KEY -e 'NGINX_ENVSUBST_FILTER=^OLLAMA_PROXY_KEY$'
   --cap-drop ALL --security-opt no-new-privileges
   -v "$TMP/templates:/etc/nginx/templates:ro"
+  -v "$TMP/guard/guard.sh:$GUARD_PATH:ro"
   --tmpfs /etc/nginx/conf.d:mode=1777)
 
 fails=0
@@ -204,12 +217,54 @@ absent "body text not in proxy logs" -F SECRET-TRANSCRIPT
 absent "no request body spilled to disk" -F 'buffered to a temporary file'
 absent "no access log lines" -E '"(GET|POST|DELETE|OPTIONS) [^"]*" [0-9]{3} '
 
-# An empty key must not open the proxy.
+# Without a usable key nginx must never start. The stub owns the network
+# namespace here, so it outlives the proxy and records anything proxied.
 docker rm -f "$PROXY" >/dev/null
-OLLAMA_PROXY_KEY="" start_proxy
-expect 401 "empty key: 'Bearer ' header" /api/chat -H @<(hdr "Authorization: Bearer ")
-expect 401 "empty key: 'Bearer' header" /api/chat -H @<(hdr "Authorization: Bearer")
-expect 401 "empty key: no header" /api/chat
+docker run -d --name "$STUB" -p 127.0.0.1::11435 \
+  -v "$TMP/stub.conf:/etc/nginx/conf.d/default.conf:ro" "$IMAGE" >/dev/null
+PORT="$(docker port "$STUB" 11435/tcp | head -1)"
+PORT="${PORT##*:}"
+# start_with_key: run the proxy in the stub's namespace with OLLAMA_PROXY_KEY as
+# set by the caller.
+start_with_key() {
+  docker rm -f "$PROXY" >/dev/null 2>&1 || true
+  docker run -d --name "$PROXY" --network "container:$STUB" "${run_args[@]}" "$IMAGE" >/dev/null
+}
+# refuses DESCRIPTION: the container exits non-zero and nothing reaches upstream.
+refuses() {
+  local desc="$1" code
+  code="$(timeout 20 docker wait "$PROXY" 2>/dev/null || echo running)"
+  if [[ "$code" =~ ^[1-9][0-9]*$ ]]; then
+    report 0 "$desc: proxy exited $code"
+  else
+    report 1 "$desc: want a non-zero exit, got $code"
+  fi
+  expect 000 "$desc: 'Bearer ' request not served" /api/chat -H @<(hdr "Authorization: Bearer ")
+  expect 000 "$desc: no header request not served" /api/chat
+  if [[ -z "$(upstream_log)" ]]; then
+    report 0 "$desc: nothing proxied"
+  else
+    report 1 "$desc: a request reached the upstream"
+  fi
+}
+OLLAMA_PROXY_KEY="" start_with_key
+refuses "empty key"
+(
+  unset OLLAMA_PROXY_KEY
+  start_with_key
+)
+refuses "unset key"
+OLLAMA_PROXY_KEY="${KEY:0:31}" start_with_key
+refuses "31 character key"
+KEY="${KEY:0:32}"
+OLLAMA_PROXY_KEY="$KEY" start_with_key
+got=000
+for _ in $(seq 50); do
+  got="$(status /api/chat -H @<(auth))"
+  [[ "$got" == 200 ]] && break
+  sleep 0.2
+done
+if [[ "$got" == 200 ]]; then report 0 "200 32 character key starts"; else report 1 "32 character key: got $got"; fi
 
 echo "$((total - fails))/$total passed"
 [[ $fails == 0 ]]

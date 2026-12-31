@@ -83,6 +83,8 @@ check(cms.get("ollama-nvidia-models") == {"MODELS": "gemma4:12b-it-qat"}, "base 
 script = " ".join(init.get("command", []) + init.get("args", []))
 for part in ("ollama serve", "until ollama list", "for m in $MODELS", "ollama pull"):
     check(part in script, "init script has " + part)
+check("[ \"$tries\" -lt 120 ] ||" in script and "tries=$((tries + 1))" in script and "exit 1" in script,
+      "init wait loop is bounded")
 
 # models volume on both ollama containers
 for c in (init, main):
@@ -114,6 +116,15 @@ for part in ("listen 11435", "access_log off;", "location / {", "location = /api
     check(any(part in l for l in directives), "template has " + part)
 check(not any("debug" in l for l in directives), "no debug logging")
 check(sum(l.startswith("location") for l in directives) == 5, "no other locations")
+
+# the sidecar refuses to start without a key: an executable entrypoint script
+guard = "05-require-key.sh"
+check(any(m.get("name") == "config" and m.get("subPath") == guard
+          and m.get("mountPath") == "/docker-entrypoint.d/" + guard
+          for m in proxy.get("volumeMounts", [])), "key guard mounted into /docker-entrypoint.d")
+check(vols.get("config", {}).get("configMap", {}).get("defaultMode") == 0o555, "key guard is executable")
+check("-lt 32" in cms.get("ollama-nvidia", {}).get(guard, ""), "key guard requires 32 characters")
+check("command" not in proxy and "args" not in proxy, "image entrypoint runs the guard")
 
 # only the proxy port is reachable from outside the pod
 check([p["containerPort"] for p in proxy.get("ports", [])] == [11435], "proxy containerPort")
