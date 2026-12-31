@@ -1,0 +1,5 @@
+apiVersion: v2
+name: litellm-tailnet
+description: Tailscale Ingress (HTTPS on the tailnet) for LiteLLM
+type: application
+version: 0.1.0

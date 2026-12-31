@@ -1,0 +1,38 @@
+{{- with .Values.haLb.loadBalancerIP }}
+{{- $octet := "(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])" }}
+{{- $ipv4 := printf "(%s\\.){3}%s" $octet $octet }}
+{{- if not (regexMatch (printf "^%s$" $ipv4) (toString .)) }}
+{{- fail (printf "haLb.loadBalancerIP must be an IPv4 address, got %q" (toString .)) }}
+{{- end }}
+{{- $ranges := $.Values.haLb.sourceRanges }}
+{{- /* Not `required`: it lets an empty list through. */}}
+{{- if not $ranges }}
+{{- fail "haLb.sourceRanges is required when haLb.loadBalancerIP is set" }}
+{{- end }}
+{{- range $ranges }}
+{{- if not (regexMatch (printf "^%s/(3[0-2]|[12]?[0-9])$" $ipv4) (toString .)) }}
+{{- fail (printf "haLb.sourceRanges entries must be IPv4 CIDRs, got %q" (toString .)) }}
+{{- end }}
+{{- end }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $.Release.Name }}-ha
+  namespace: {{ $.Release.Namespace }}
+  annotations:
+    lbipam.cilium.io/ips: {{ . | quote }}
+spec:
+  type: LoadBalancer
+  externalTrafficPolicy: {{ $.Values.haLb.externalTrafficPolicy }}
+  loadBalancerSourceRanges:
+    {{- toYaml $ranges | nindent 4 }}
+  # The LiteLLM pods (simple-service selector labels).
+  selector:
+    app.kubernetes.io/name: litellm
+    app.kubernetes.io/instance: {{ $.Release.Name }}
+  ports:
+    - name: http
+      port: {{ $.Values.haLb.port }}
+      targetPort: http
+      protocol: TCP
+{{- end }}

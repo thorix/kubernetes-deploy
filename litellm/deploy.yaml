@@ -8,3 +8,7 @@ helm:
 - path: simple-service
   valuesFiles:
   - ../litellm/values.yaml
+# No valuesFiles below: both read the same private overlay as the app itself
+# (litellm/values.yaml). ha-lb renders nothing until that overlay sets haLb.
+- path: litellm/tailnet
+- path: litellm/ha-lb

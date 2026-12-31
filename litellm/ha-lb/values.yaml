@@ -1,0 +1,10 @@
+# Plain HTTP for a LAN client that cannot join the tailnet (Home Assistant).
+# The private overlay is shared with the litellm app, hence the haLb namespace.
+# Nothing renders until loadBalancerIP is set. The overlay must also admit the
+# same source in LiteLLM's CiliumNetworkPolicy.
+haLb:
+  loadBalancerIP: ""  # IPv4 VIP (lbipam.cilium.io/ips)
+  sourceRanges: []    # IPv4 CIDRs allowed in; required with loadBalancerIP
+  port: 4000
+  # Cluster: required for L2-announced LoadBalancer IPs.
+  externalTrafficPolicy: Cluster

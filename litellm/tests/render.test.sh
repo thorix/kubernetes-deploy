@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Render tests for the litellm app (simple-service chart + litellm/values.yaml).
+# Render tests for the litellm app: simple-service chart + litellm/values.yaml,
+# and the tailnet Ingress. ha-lb has its own tests.
 # Needs helm and python3 with PyYAML.
 set -euo pipefail
 
@@ -55,5 +56,26 @@ assert sorted((s["k8sService"]["namespace"], s["k8sService"]["serviceName"]) for
 assert ports(svc) == [("30592", "TCP"), ("31434", "TCP")], ports(svc)
 assert not [r for r in spec["egress"] if "toCIDR" in r or "toCIDRSet" in r], "no CIDR egress in the base"
 '
+
+# Tailnet Ingress: dedicated tag, backed by the Service the app renders.
+helm template litellm "$root/litellm/tailnet" -n litellm | python3 -c '
+import sys, yaml
+
+(ing,) = [d for d in yaml.safe_load_all(sys.stdin) if d]
+assert ing["kind"] == "Ingress"
+assert ing["metadata"]["name"] == "litellm-tailnet"
+assert ing["metadata"]["annotations"] == {"tailscale.com/tags": "tag:k8s-litellm"}
+assert ing["spec"] == {
+    "ingressClassName": "tailscale",
+    "defaultBackend": {"service": {"name": "litellm", "port": {"number": 4000}}},
+    "tls": [{"hosts": ["litellm"]}],
+}, ing["spec"]
+'
+
+# The private overlay is shared with ha-lb: simple-service must ignore haLb.
+base="$(helm template litellm "$root/simple-service" -n litellm -f "$root/litellm/values.yaml")"
+shared="$(helm template litellm "$root/simple-service" -n litellm -f "$root/litellm/values.yaml" \
+  --set haLb.loadBalancerIP=192.0.2.30 --set 'haLb.sourceRanges={192.0.2.20/32}')"
+[ "$base" = "$shared" ] || { echo "FAIL: haLb changes the simple-service render" >&2; exit 1; }
 
 echo "PASS: litellm render"
