@@ -103,6 +103,8 @@ resources:
 | `service.port` | Service port | `80` |
 | `service.targetPort` | Target port (defaults to containerPort) | `""` |
 | `service.annotations` | Service annotations | `{}` |
+| `service.externalTrafficPolicy` | Rendered when set (NodePort or LoadBalancer) | `""` |
+| `service.loadBalancerSourceRanges` | Allowed source CIDRs, rendered only for `LoadBalancer` | `[]` |
 
 #### Homepage discovery — required for user-facing services
 
@@ -170,6 +172,8 @@ Value files merge `extraConfigMaps` per key, so an overlay can add or override e
 | `vault.kubernetes.audience` | JWT audience | `vault` |
 | `vault.kubernetes.tokenTTL` | Token TTL in seconds | `86400` |
 | `vault.secrets` | Map of secrets to sync | `{}` |
+| `vault.manageVault` | `false` skips the Policy and KubernetesAuthEngineRole (create them in Vault yourself, or without vault-config-operator) | `true` |
+| `vault.kubernetes.authDelegator` | ClusterRoleBinding `<namespace>-<fullname>-auth-delegator` from the auth service account to `system:auth-delegator` | `false` |
 
 When `vault.enabled: true` and `vault.secrets` is configured, the chart creates:
 - VaultConnection - connection to Vault server
@@ -177,6 +181,16 @@ When `vault.enabled: true` and `vault.secrets` is configured, the chart creates:
 - VaultStaticSecret - one per entry in `vault.secrets`
 - Policy - Vault policy with read permissions
 - KubernetesAuthEngineRole - Vault role binding
+
+### Network policy
+
+| Parameter | Description | Default |
+|-----------|-------------|---------|
+| `networkPolicy.enabled` | CiliumNetworkPolicy | `false` |
+| `networkPolicy.ingress.extraRules` | Appended after `ingress.customRules` | `[]` |
+| `networkPolicy.egress.extraRules` | Appended after `egress.customRules` | `[]` |
+| `k8sNetworkPolicy.enabled` | Standard NetworkPolicy (`policyTypes: [Ingress]`), for clusters without Cilium | `false` |
+| `k8sNetworkPolicy.ingress` | NetworkPolicyIngressRule list, passed through. Empty denies all ingress | `[]` |
 
 ### Advanced
 
@@ -188,6 +202,7 @@ When `vault.enabled: true` and `vault.secrets` is configured, the chart creates:
 | `volumeMounts` | Additional volume mounts | `[]` |
 | `extraContainers` | Sidecar containers | `[]` |
 | `initContainers` | Init containers | `[]` |
+| `priorityClassName` | PriorityClass for Deployment and StatefulSet pods | `""` |
 | `nodeSelector` | Node selector | `{}` |
 | `tolerations` | Tolerations | `[]` |
 | `affinity` | Affinity rules | `{}` |

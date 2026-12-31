@@ -77,18 +77,22 @@ workload rolls and picks up the new config. Without it, a ConfigMap edit only
 changes the object; a pod that reads config at startup (or copies it in an
 initContainer) keeps running the old one. Opt out with
 configMap.rolloutOnChange: false for apps that hot-reload their config.
+The hash is taken with the helm.sh/chart label pinned to 1.1.0, so a chart
+version bump alone does not change it and roll every consumer's pods.
 */}}
 {{- define "simple-service.podAnnotations" -}}
 {{- $annotations := deepCopy (.Values.podAnnotations | default dict) -}}
 {{- $cm := .Values.configMap | default dict -}}
+{{- $chartLabel := printf "helm.sh/chart: %s" (include "simple-service.chart" .) -}}
+{{- $pinnedLabel := printf "helm.sh/chart: %s-1.1.0" .Chart.Name -}}
 {{- if and $cm.enabled (ne (toString $cm.rolloutOnChange) "false") -}}
-{{- $_ := set $annotations "checksum/config" (include (print $.Template.BasePath "/configmap.yaml") . | sha256sum) -}}
+{{- $_ := set $annotations "checksum/config" (include (print $.Template.BasePath "/configmap.yaml") . | replace $chartLabel $pinnedLabel | sha256sum) -}}
 {{- end -}}
 {{- if ne (toString $cm.rolloutOnChange) "false" -}}
 {{- $hasExtra := false -}}
 {{- range $_, $e := .Values.extraConfigMaps -}}{{- if $e -}}{{- $hasExtra = true -}}{{- end -}}{{- end -}}
 {{- if $hasExtra -}}
-{{- $_ := set $annotations "checksum/extra-config" (include (print $.Template.BasePath "/extra-configmaps.yaml") . | sha256sum) -}}
+{{- $_ := set $annotations "checksum/extra-config" (include (print $.Template.BasePath "/extra-configmaps.yaml") . | replace $chartLabel $pinnedLabel | sha256sum) -}}
 {{- end -}}
 {{- end -}}
 {{- with $annotations -}}

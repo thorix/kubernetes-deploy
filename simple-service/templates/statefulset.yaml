@@ -35,6 +35,9 @@ spec:
       {{- if .Values.hostname }}
       hostname: {{ .Values.hostname }}
       {{- end }}
+      {{- with .Values.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
       {{- if .Values.runtimeClassName }}
       runtimeClassName: {{ .Values.runtimeClassName }}
       {{- end }}

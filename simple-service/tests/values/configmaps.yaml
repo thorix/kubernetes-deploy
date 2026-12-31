@@ -1,0 +1,8 @@
+configMap:
+  enabled: true
+  data:
+    KEY: value
+extraConfigMaps:
+  extra:
+    data:
+      a.txt: hello

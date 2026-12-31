@@ -1,0 +1,5 @@
+vault:
+  enabled: true
+  address: http://vault.lan:8200
+  secrets:
+    api: x/y

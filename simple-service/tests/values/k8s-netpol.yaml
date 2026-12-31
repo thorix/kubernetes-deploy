@@ -1,0 +1,8 @@
+k8sNetworkPolicy:
+  enabled: true
+  ingress:
+    - from:
+        - ipBlock:
+            cidr: 192.0.2.10/32
+      ports:
+        - port: 5092

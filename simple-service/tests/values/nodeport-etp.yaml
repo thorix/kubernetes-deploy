@@ -1,0 +1,8 @@
+service:
+  type: NodePort
+  externalTrafficPolicy: Local
+  ports:
+    - name: http
+      port: 5092
+      targetPort: 5092
+      nodePort: 30592

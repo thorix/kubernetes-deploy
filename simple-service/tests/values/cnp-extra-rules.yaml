@@ -1,0 +1,16 @@
+networkPolicy:
+  enabled: true
+  ingress:
+    customRules:
+      - fromCIDR:
+          - 192.0.2.1/32
+    extraRules:
+      - fromCIDR:
+          - 198.51.100.1/32
+  egress:
+    customRules:
+      - toCIDR:
+          - 192.0.2.2/32
+    extraRules:
+      - toCIDR:
+          - 198.51.100.2/32

@@ -12,6 +12,15 @@ metadata:
   {{- end }}
 spec:
   type: {{ (.Values.service).type | default "ClusterIP" }}
+  {{- with (.Values.service).externalTrafficPolicy }}
+  externalTrafficPolicy: {{ . }}
+  {{- end }}
+  {{- if eq ((.Values.service).type | default "ClusterIP") "LoadBalancer" }}
+  {{- with (.Values.service).loadBalancerSourceRanges }}
+  loadBalancerSourceRanges:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- end }}
   ports:
     {{- if (.Values.service).ports }}
     {{- range (.Values.service).ports }}
