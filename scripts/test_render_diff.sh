@@ -128,3 +128,24 @@ rc=0
 [[ $rc -eq 1 ]] || fail "(g) random to fixed: expected exit 1, got $rc"
 grep -q '^CHANGED echo/' "$TMP/out" || fail "(g) random to fixed not reported"
 echo "ok (g) random fields masked, random to fixed reported"
+
+# (h) validate.sh picks up the second cluster's deploy.chaos.yaml. Only the
+# report line is checked: the kubectl step has no cluster to talk to on purpose.
+KUBECONFIG=/dev/null "$ROOT/scripts/validate.sh" argocd >"$TMP/out" 2>&1 || true
+grep -q 'Deploy file: deploy\.chaos\.yaml' "$TMP/out" || fail "(h) validate.sh did not validate argocd/deploy.chaos.yaml"
+echo "ok (h) validate.sh finds deploy.chaos.yaml"
+
+# (chaos-glob) the second cluster discovers every deploy.chaos.yaml, so the set
+# must be exactly these apps. Keep this check last: it fails until all exist.
+want="argocd/deploy.chaos.yaml
+nvidia-device-plugin/deploy.chaos.yaml
+ollama-nvidia/deploy.chaos.yaml
+parakeet/deploy.chaos.yaml
+vault-secrets-operator/deploy.chaos.yaml"
+got="$(git -C "$ROOT" ls-files '*deploy.chaos.yaml' | LC_ALL=C sort)"
+if [[ "$got" != "$want" ]]; then
+  echo "FAIL: (chaos-glob) tracked deploy.chaos.yaml files differ (< expected, > tracked)"
+  diff <(echo "$want") <(echo "$got") || true
+  exit 1
+fi
+echo "ok (chaos-glob) only the expected apps have deploy.chaos.yaml"
