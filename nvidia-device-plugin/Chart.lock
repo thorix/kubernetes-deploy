@@ -1,0 +1,6 @@
+dependencies:
+- name: nvidia-device-plugin
+  repository: https://nvidia.github.io/k8s-device-plugin
+  version: 0.20.2
+digest: sha256:4c3080a2a8f07d27b75d5c831dea813921e2d6675920b0737f17efce706a2bbc
+generated: "2026-12-30T17:33:49.958737714-07:00"

@@ -1,0 +1,29 @@
+# NVIDIA device plugin values
+
+nvidia-device-plugin:
+  # RuntimeClass provided by k3s when the NVIDIA container toolkit is installed
+  runtimeClassName: nvidia
+
+  # Set on the node by the k3s config, since feature discovery is off
+  nodeSelector:
+    nvidia.com/gpu.present: "true"
+
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 50m
+      memory: 64Mi
+
+  # No GPU feature discovery (this also keeps Node Feature Discovery off) and
+  # no config map, so there is no time slicing
+  gfd:
+    enabled: false
+
+# Rendered by templates/priorityclass.yaml
+priorityClasses:
+  - name: dictation-critical
+    value: 1000000
+    preemptionPolicy: PreemptLowerPriority
+    description: GPU workloads for dictation, may preempt lower priority pods
