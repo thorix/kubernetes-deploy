@@ -1,0 +1,8 @@
+# Ollama (dictation cleanup LLM) behind a bearer-key proxy (chaos GPU node only)
+
+namespace: ollama-nvidia
+
+helm:
+- path: simple-service
+  valuesFiles:
+  - ../ollama-nvidia/values.yaml
