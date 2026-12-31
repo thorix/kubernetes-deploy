@@ -8,7 +8,7 @@ strategy:
 
 image:
   repository: harbor.lan/library/sc2-replays
-  tag: "v0.1.1"
+  tag: "v0.1.2"
   pullPolicy: IfNotPresent
 
 containerPort: 8080
