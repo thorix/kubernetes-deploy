@@ -1,0 +1,5 @@
+apiVersion: v2
+name: remote-gpu
+description: Selectorless Services and EndpointSlices for model servers on a GPU host outside the cluster
+type: application
+version: 0.1.0

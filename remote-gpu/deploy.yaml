@@ -1,0 +1,4 @@
+# In-cluster DNS names for model servers on a GPU host outside this cluster.
+namespace: remote-gpu
+helm:
+- path: remote-gpu
