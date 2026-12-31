@@ -1,0 +1,6 @@
+namespace: sc2-replays
+
+helm:
+- path: simple-service
+  valuesFiles:
+  - ../sc2-replays/values.yaml
