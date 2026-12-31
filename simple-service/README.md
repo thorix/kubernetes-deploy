@@ -103,7 +103,7 @@ resources:
 | `service.port` | Service port | `80` |
 | `service.targetPort` | Target port (defaults to containerPort) | `""` |
 | `service.annotations` | Service annotations | `{}` |
-| `service.externalTrafficPolicy` | Rendered when set (NodePort or LoadBalancer) | `""` |
+| `service.externalTrafficPolicy` | Rendered only for `NodePort` and `LoadBalancer` | `""` |
 | `service.loadBalancerSourceRanges` | Allowed source CIDRs, rendered only for `LoadBalancer` | `[]` |
 
 #### Homepage discovery — required for user-facing services
@@ -173,7 +173,7 @@ Value files merge `extraConfigMaps` per key, so an overlay can add or override e
 | `vault.kubernetes.tokenTTL` | Token TTL in seconds | `86400` |
 | `vault.secrets` | Map of secrets to sync | `{}` |
 | `vault.manageVault` | `false` skips the Policy and KubernetesAuthEngineRole (create them in Vault yourself, or without vault-config-operator) | `true` |
-| `vault.kubernetes.authDelegator` | ClusterRoleBinding `<namespace>-<fullname>-auth-delegator` from the auth service account to `system:auth-delegator` | `false` |
+| `vault.kubernetes.authDelegator` | ClusterRoleBinding `<namespace>-<fullname>-auth-delegator` from the auth service account to `system:auth-delegator`. Needs `vault.enabled`. Use a dedicated service account (`serviceAccount.create: true`): otherwise the binding covers the namespace's `default` account | `false` |
 
 When `vault.enabled: true` and `vault.secrets` is configured, the chart creates:
 - VaultConnection - connection to Vault server

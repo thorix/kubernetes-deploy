@@ -12,8 +12,10 @@ metadata:
   {{- end }}
 spec:
   type: {{ (.Values.service).type | default "ClusterIP" }}
+  {{- if has ((.Values.service).type | default "ClusterIP") (list "NodePort" "LoadBalancer") }}
   {{- with (.Values.service).externalTrafficPolicy }}
   externalTrafficPolicy: {{ . }}
+  {{- end }}
   {{- end }}
   {{- if eq ((.Values.service).type | default "ClusterIP") "LoadBalancer" }}
   {{- with (.Values.service).loadBalancerSourceRanges }}

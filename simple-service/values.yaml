@@ -72,7 +72,7 @@ service:
   # nodePort for NodePort service type
   nodePort: ""
   annotations: {}
-  # Local keeps the client source IP (NodePort and LoadBalancer only)
+  # Local keeps the client source IP (rendered for NodePort and LoadBalancer only)
   externalTrafficPolicy: ""
   # Source CIDRs allowed to reach a LoadBalancer Service (ignored otherwise)
   loadBalancerSourceRanges: []
@@ -289,7 +289,9 @@ vault:
     # Token TTL in seconds
     tokenTTL: 86400
     # Bind the auth service account to system:auth-delegator, for a Vault that
-    # reviews tokens with the client's own JWT (e.g. Vault in another cluster)
+    # reviews tokens with the client's own JWT (e.g. Vault in another cluster).
+    # Needs vault.enabled. Use a dedicated service account (serviceAccount.create:
+    # true), otherwise the binding covers the namespace's "default" account.
     authDelegator: false
   # Secrets to sync from Vault
   # Each entry creates a VaultStaticSecret and adds read permissions to the policy

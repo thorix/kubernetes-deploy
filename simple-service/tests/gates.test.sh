@@ -54,6 +54,10 @@ assert b["metadata"]["name"] == "apps-app-simple-service-auth-delegator"
 assert b["roleRef"] == {"apiGroup": "rbac.authorization.k8s.io", "kind": "ClusterRole", "name": "system:auth-delegator"}
 [sa] = of("ServiceAccount")
 assert b["subjects"] == [{"kind": "ServiceAccount", "name": sa["metadata"]["name"], "namespace": "apps"}]
+' -f "$(v vault)" -f "$(v auth-delegator)"
+
+check auth_delegator_needs_vault '
+assert not of("ClusterRoleBinding")
 ' -f "$(v auth-delegator)"
 
 check k8s_netpol_ipblock '
@@ -73,6 +77,14 @@ check nodeport_etp_local '
 s = of("Service")[0]["spec"]
 assert s["externalTrafficPolicy"] == "Local" and s["ports"][0]["nodePort"] == 30592
 ' -f "$(v nodeport-etp)"
+
+check etp_ignored_on_clusterip '
+assert "externalTrafficPolicy" not in of("Service")[0]["spec"]
+' -f "$(v nodeport-etp)" --set service.type=ClusterIP
+
+check etp_load_balancer '
+assert of("Service")[0]["spec"]["externalTrafficPolicy"] == "Local"
+' -f "$(v nodeport-etp)" --set service.type=LoadBalancer
 
 check lb_source_ranges '
 assert of("Service")[0]["spec"]["loadBalancerSourceRanges"] == ["192.0.2.20/32"]
@@ -119,6 +131,15 @@ if [[ "$(grep -c . <<<"$now")" -eq 2 && "$now" == "$(checksums "$TMP/bumped")" ]
   echo "ok   version_bump_keeps_config_checksums"
 else
   echo "FAIL version_bump_keeps_config_checksums"
+  failures=$((failures + 1))
+fi
+
+# Test fixtures must not ship in the published chart.
+if helm package "$CHART" -d "$TMP/pkg" >/dev/null 2>&1 &&
+  ! tar -tzf "$TMP"/pkg/*.tgz | grep -q '/tests/'; then
+  echo "ok   package_excludes_tests"
+else
+  echo "FAIL package_excludes_tests"
   failures=$((failures + 1))
 fi
 
