@@ -11,7 +11,8 @@ metadata:
   labels:
     {{- include "simple-service.labels" . | nindent 4 }}
 spec:
-  replicas: {{ .Values.replicaCount | default 1 }}
+  {{- /* kindIs, not `default`: `default` treats 0 as unset. */}}
+  replicas: {{ if kindIs "invalid" .Values.replicaCount }}1{{ else }}{{ .Values.replicaCount }}{{ end }}
   {{- with .Values.progressDeadlineSeconds }}
   progressDeadlineSeconds: {{ . }}
   {{- end }}

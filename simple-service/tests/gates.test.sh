@@ -120,6 +120,22 @@ s = of("CiliumNetworkPolicy")[0]["spec"]
 assert s["egress"] == [{"toCIDR": ["198.51.100.2/32"]}]
 ' -f "$(v cnp-extra-only-deny)"
 
+check replica_zero_renders_zero '
+assert of("Deployment")[0]["spec"]["replicas"] == 0
+' --set replicaCount=0
+
+check replica_zero_renders_zero_statefulset '
+assert of("StatefulSet")[0]["spec"]["replicas"] == 0
+' --set replicaCount=0 --set workloadType=StatefulSet
+
+check replica_unset_renders_one '
+assert of("Deployment")[0]["spec"]["replicas"] == 1
+' --set replicaCount=null
+
+check replica_unset_renders_one_statefulset '
+assert of("StatefulSet")[0]["spec"]["replicas"] == 1
+' --set replicaCount=null --set workloadType=StatefulSet
+
 # A chart version bump must not roll pods: checksum annotations stay put.
 checksums() {
   helm template app "$1" -n apps -f "$(v configmaps)" | grep 'checksum/'

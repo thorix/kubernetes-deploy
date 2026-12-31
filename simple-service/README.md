@@ -91,7 +91,7 @@ resources:
 | `image.repository` | Container image repository | `nginx` |
 | `image.tag` | Container image tag | `latest` |
 | `image.pullPolicy` | Image pull policy | `IfNotPresent` |
-| `replicaCount` | Number of replicas | `1` |
+| `replicaCount` | Number of replicas. `0` is honored (no pods); unset or null renders 1 | `1` |
 | `containerPort` | Container port | `8080` |
 
 ### Service
