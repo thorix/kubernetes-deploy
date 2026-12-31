@@ -135,8 +135,15 @@ KUBECONFIG=/dev/null "$ROOT/scripts/validate.sh" argocd >"$TMP/out" 2>&1 || true
 grep -q 'Deploy file: deploy\.chaos\.yaml' "$TMP/out" || fail "(h) validate.sh did not validate argocd/deploy.chaos.yaml"
 echo "ok (h) validate.sh finds deploy.chaos.yaml"
 
+# (h2) naming an app bypasses find_apps, so also check that a run with no
+# argument lists an app that has only deploy.chaos.yaml.
+[[ ! -e "$ROOT/parakeet/deploy.yaml" ]] || fail "(h2) parakeet has a deploy.yaml, pick another app"
+KUBECONFIG=/dev/null "$ROOT/scripts/validate.sh" >"$TMP/out" 2>&1 || true
+grep -q 'Validating: parakeet ' "$TMP/out" || fail "(h2) validate.sh with no argument did not list parakeet"
+echo "ok (h2) validate.sh with no argument lists chaos-only apps"
+
 # (chaos-glob) the second cluster discovers every deploy.chaos.yaml, so the set
-# must be exactly these apps. Keep this check last: it fails until all exist.
+# must be exactly these apps.
 want="argocd/deploy.chaos.yaml
 nvidia-device-plugin/deploy.chaos.yaml
 ollama-nvidia/deploy.chaos.yaml

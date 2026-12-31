@@ -78,7 +78,7 @@ Cilium CNI must be installed before ArgoCD (ArgoCD requires pod networking).
 
 ### Bootstrap on a second cluster (chaos)
 
-A second cluster runs its own Argo CD, which self-manages from this repo. It discovers only `deploy.chaos.yaml` files (the first cluster discovers `deploy.yaml`). Its values overlays come from the private config repo, under `chaos/<app>/values.yaml`.
+A second cluster runs its own Argo CD, which self-manages from this repo. It discovers only `deploy.chaos.yaml` files (the first cluster discovers `deploy.yaml`). Its values overlays come from the private config repo, under `chaos/<app>/values.yaml`. The overlay `chaos/argocd/values.yaml` must set `applicationSet.generator.configPath: "**/deploy.chaos.yaml"`, `applicationSet.generator.clusterName`, `applicationSet.generator.repoURL`, `applicationSet.generator.configRepoURL`, `applicationSet.generator.prodValuesFile: ""` and `clusterInfrastructure.enabled: false`, otherwise the bootstrap generates the first cluster's apps on chaos.
 
 Do not use `deploy.sh` or `application.yaml` here: they target the first cluster's setup. Run these from the repo root on `main`, with the private config repo checked out beside it. The kube context is `k3s-chaos`.
 
