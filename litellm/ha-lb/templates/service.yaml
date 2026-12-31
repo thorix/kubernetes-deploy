@@ -10,8 +10,8 @@
 {{- fail "haLb.sourceRanges is required when haLb.loadBalancerIP is set" }}
 {{- end }}
 {{- range $ranges }}
-{{- if not (regexMatch (printf "^%s/(3[0-2]|[12]?[0-9])$" $ipv4) (toString .)) }}
-{{- fail (printf "haLb.sourceRanges entries must be IPv4 CIDRs, got %q" (toString .)) }}
+{{- if not (regexMatch (printf "^%s/32$" $ipv4) (toString .)) }}
+{{- fail (printf "haLb.sourceRanges entries must be IPv4 /32 hosts, got %q" (toString .)) }}
 {{- end }}
 {{- end }}
 apiVersion: v1
@@ -24,6 +24,8 @@ metadata:
 spec:
   type: LoadBalancer
   externalTrafficPolicy: {{ $.Values.haLb.externalTrafficPolicy }}
+  # Source ranges only guard the VIP (Cilium), so open no NodePort beside it.
+  allocateLoadBalancerNodePorts: false
   loadBalancerSourceRanges:
     {{- toYaml $ranges | nindent 4 }}
   # The LiteLLM pods (simple-service selector labels).

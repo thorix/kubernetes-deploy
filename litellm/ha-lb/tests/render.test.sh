@@ -41,6 +41,7 @@ assert svc["metadata"]["annotations"] == {"lbipam.cilium.io/ips": "192.0.2.30"}
 assert svc["spec"] == {
     "type": "LoadBalancer",
     "externalTrafficPolicy": "Cluster",
+    "allocateLoadBalancerNodePorts": False,
     "loadBalancerSourceRanges": ["192.0.2.20/32"],
     "selector": dep["spec"]["selector"]["matchLabels"],
     "ports": [{"name": "http", "port": 4000, "targetPort": "http", "protocol": "TCP"}],
@@ -75,8 +76,10 @@ for bad in 'vip.example.com' '192.0.2' '192.0.2.256' '192.0.2.30/32' '2001:db8::
   rejects "haLb.loadBalancerIP must be an IPv4 address" -f "$tmp/overlay.yaml" \
     --set-string "haLb.loadBalancerIP=$bad"
 done
-for bad in '' '192.0.2.20' '192.0.2.20/33' '192.0.2.256/32' '2001:db8::/64'; do
-  rejects "haLb.sourceRanges entries must be IPv4 CIDRs" -f "$tmp/overlay.yaml" \
+# Single hosts only: anything wider than /32 is refused.
+for bad in '' '192.0.2.20' '192.0.2.20/33' '192.0.2.256/32' '2001:db8::/64' \
+  '0.0.0.0/0' '192.0.2.0/24' '192.0.2.20/31'; do
+  rejects "haLb.sourceRanges entries must be IPv4 /32" -f "$tmp/overlay.yaml" \
     --set-string "haLb.sourceRanges[1]=$bad"
 done
 

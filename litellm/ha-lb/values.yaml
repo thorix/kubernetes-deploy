@@ -4,7 +4,7 @@
 # same source in LiteLLM's CiliumNetworkPolicy.
 haLb:
   loadBalancerIP: ""  # IPv4 VIP (lbipam.cilium.io/ips)
-  sourceRanges: []    # IPv4 CIDRs allowed in; required with loadBalancerIP
+  sourceRanges: []    # IPv4 /32 hosts allowed in; required with loadBalancerIP
   port: 4000
   # Cluster: required for L2-announced LoadBalancer IPs.
   externalTrafficPolicy: Cluster
