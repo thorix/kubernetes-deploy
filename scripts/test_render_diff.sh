@@ -65,8 +65,9 @@ echo "ok (c) --show prints the diff"
 
 # (d) a bad ref is a usage error, not a clean result
 rc=0
-"$ROOT/scripts/render-diff.sh" no-such-ref >"$TMP/out" 2>&1 || rc=$?
+"$ROOT/scripts/render-diff.sh" no-such-ref "${extra[@]}" >"$TMP/out" 2>&1 || rc=$?
 [[ $rc -eq 2 ]] || fail "(d) expected exit 2, got $rc"
+grep -q 'unknown ref' "$TMP/out" || fail "(d) wrong reason for exit 2"
 echo "ok (d) bad ref rejected"
 
 # (e) a chart with a remote dependency can be re-rendered and reports a change
@@ -82,3 +83,48 @@ rc=0
 [[ $rc -eq 1 ]] || fail "(e) expected exit 1, got $rc"
 grep -q '^CHANGED haystack/' "$TMP/out" || fail "(e) no CHANGED line for haystack"
 echo "ok (e) dependency chart change reported"
+
+# (f) a missing config repo is an error unless --no-config is given.
+# $TMP/repo has no ../kubernetes-config, so the default does not exist.
+git -C "$TMP/repo" clean -qfd -- haystack
+for args in "" "--config-repo $TMP/no-such-dir"; do
+  rc=0
+  # shellcheck disable=SC2086  # split into flag and value on purpose
+  "$TMP/repo/scripts/render-diff.sh" HEAD $args >"$TMP/out" 2>"$TMP/err" || rc=$?
+  [[ $rc -eq 2 ]] || fail "(f) expected exit 2 for '${args:-default}', got $rc"
+  grep -q 'config repo not found' "$TMP/err" || fail "(f) wrong reason for '${args:-default}'"
+done
+rc=0
+"$TMP/repo/scripts/render-diff.sh" HEAD --no-config >"$TMP/out" 2>"$TMP/err" || rc=$?
+[[ $rc -ne 2 ]] || fail "(f) --no-config should render"
+grep -q '^SKIP ' "$TMP/out" || fail "(f) --no-config produced no results"
+echo "ok (f) missing config repo rejected"
+
+# (g) random fields are masked and reported; random-to-fixed is a change
+probe="$TMP/repo/simple-service/templates/render-diff-random.yaml"
+cat >"$probe" <<'YAML'
+{{- if eq .Release.Name "echo" }}
+{{- $password := randAlphaNum 24 }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: render-diff-random
+  annotations:
+    checksum/password: {{ $password | sha256sum }}
+stringData:
+  password: {{ $password | quote }}
+{{- end }}
+YAML
+git -C "$TMP/repo" add simple-service/templates/render-diff-random.yaml
+TZ=UTC git -C "$TMP/repo" -c user.name=test -c user.email=test@example.com \
+  -c core.hooksPath=/dev/null commit -qm probe
+rc=0
+"$TMP/repo/scripts/render-diff.sh" HEAD "${extra[@]}" >"$TMP/out" || rc=$?
+[[ $rc -eq 0 ]] || fail "(g) random on both sides: expected exit 0, got $rc"
+grep -q '^NOISE echo/simple-service#0 2 field(s) masked$' "$TMP/out" || fail "(g) masking not reported"
+sed -i 's/randAlphaNum 24/print "fixed-value"/' "$probe"
+rc=0
+"$TMP/repo/scripts/render-diff.sh" HEAD "${extra[@]}" >"$TMP/out" || rc=$?
+[[ $rc -eq 1 ]] || fail "(g) random to fixed: expected exit 1, got $rc"
+grep -q '^CHANGED echo/' "$TMP/out" || fail "(g) random to fixed not reported"
+echo "ok (g) random fields masked, random to fixed reported"

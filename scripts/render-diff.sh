@@ -3,11 +3,16 @@
 # working tree, mirroring argocd/templates/applicationset.yaml.
 #
 # Usage: scripts/render-diff.sh <base-ref> [--cluster rye]
-#          [--config-repo /abs/path/to/config-repo] [--show]
+#          [--config-repo /abs/path/to/config-repo | --no-config] [--show]
+#
+# The config repo defaults to ../kubernetes-config beside the repo root and must
+# exist. --no-config renders without overlays. A single app's missing overlay
+# file is always skipped.
 #
 # Output (stdout):
 #   CHANGED <app>/<path>#<n>   source <n> of the app's deploy file renders differently
 #   SKIP <app>/...             not rendered (external chart or repository)
+#   NOISE <app>/... <n> ...    fields random on both sides, left uncompared
 #   ERROR <app>/...            could not be rendered
 # --show adds a unified diff of the rendered manifests after each CHANGED line.
 # Manifests can hold private values: do not redirect them into a repository.
@@ -15,9 +20,11 @@
 # Exit: 0 no differences, 1 CHANGED or ERROR, 2 usage or setup error.
 # Network is used only to fetch declared chart dependencies, into a temp dir.
 set -euo pipefail
+# Any unhandled setup failure is exit 2: exit 1 means findings.
+trap 'exit 2' ERR
 
 usage() {
-  echo "usage: render-diff.sh <base-ref> [--cluster NAME] [--config-repo DIR] [--show]" >&2
+  echo "usage: render-diff.sh <base-ref> [--cluster NAME] [--config-repo DIR | --no-config] [--show]" >&2
   exit 2
 }
 
@@ -26,10 +33,12 @@ base_ref=""
 cluster="rye"
 config_repo=""
 show=0
+no_config=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --cluster) [[ $# -ge 2 ]] || usage; cluster="$2"; shift 2 ;;
     --config-repo) [[ $# -ge 2 ]] || usage; config_repo="$2"; shift 2 ;;
+    --no-config) no_config=1; shift ;;
     --show) show=1; shift ;;
     -*) usage ;;
     *) [[ -z "$base_ref" ]] || usage; base_ref="$1"; shift ;;
@@ -37,13 +46,15 @@ while [[ $# -gt 0 ]]; do
 done
 [[ -n "$base_ref" ]] || usage
 
-if [[ -n "$config_repo" ]]; then
-  [[ -d "$config_repo" ]] || { echo "render-diff: config repo not found: $config_repo" >&2; exit 2; }
-  config_repo="$(cd "$config_repo" && pwd)"
-elif [[ -d "$ROOT/../kubernetes-config" ]]; then
-  config_repo="$(cd "$ROOT/../kubernetes-config" && pwd)"
+if [[ $no_config -eq 1 ]]; then
+  [[ -z "$config_repo" ]] || usage
 else
-  echo "render-diff: no config repo at $ROOT/../kubernetes-config, rendering without overlays" >&2
+  config_repo="${config_repo:-$ROOT/../kubernetes-config}"
+  [[ -d "$config_repo" ]] || {
+    echo "render-diff: config repo not found: $config_repo (--config-repo DIR or --no-config)" >&2
+    exit 2
+  }
+  config_repo="$(cd "$config_repo" && pwd)"
 fi
 
 commit="$(git -C "$ROOT" rev-parse --verify --quiet "${base_ref}^{commit}")" \
@@ -79,12 +90,6 @@ import subprocess
 import sys
 import traceback
 
-import yaml
-
-tmp, cluster, config_repo, show = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4] == "1"
-
-# Private helm state: the user's repository list and cache are left alone.
-
 
 def crash(kind, value, tb):
     # Exit 2, not 1: a crash is not a finding. Messages can quote values.
@@ -95,6 +100,14 @@ def crash(kind, value, tb):
 
 
 sys.excepthook = crash
+
+import yaml
+
+tmp, cluster, config_repo, show = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4] == "1"
+
+# Private helm state: the user's repository list and cache are left alone.
+
+
 env = dict(
     os.environ,
     HELM_CACHE_HOME=f"{tmp}/helm/cache",
@@ -252,15 +265,20 @@ def fields(text):
     return out
 
 
-def same_apart_from_noise(base_a, base_b, head):
-    """Ignore fields that differ between two renders of the base (random secrets)."""
+def compare_without_noise(base_a, base_b, head_a, head_b):
+    """Compare two renders of each side. Return (same, masked field count).
+
+    A field is masked only if it varies between renders on BOTH sides (random
+    secrets). A field that was random and is now fixed, or the reverse, counts.
+    """
     try:
-        a, b, h = fields(base_a), fields(base_b), fields(head)
+        a, b, h, i = (fields(t) for t in (base_a, base_b, head_a, head_b))
     except Exception:
-        return False
-    if a.keys() != b.keys() or a.keys() != h.keys():
-        return False
-    return all(a[k] == h[k] for k in a if a[k] == b[k])
+        return False, 0
+    if not a.keys() == b.keys() == h.keys() == i.keys():
+        return False, 0
+    noise = {k for k in a if a[k] != b[k] and h[k] != i[k]}
+    return all(a[k] == h[k] for k in a.keys() - noise), len(noise)
 
 
 base, base_errors = plan(f"{tmp}/base")
@@ -294,10 +312,15 @@ for key in sorted(base.keys() | head.keys()):
     if texts["base"] == texts["head"] and old and new:
         continue
     if old and new and not old["external"] and not new["external"]:
-        again, _ = render(f"{tmp}/base", old)
-        if again is not None and again != texts["base"] \
-                and same_apart_from_noise(texts["base"], again, texts["head"]):
-            continue
+        base_again, _ = render(f"{tmp}/base", old)
+        head_again, _ = render(f"{tmp}/head", new)
+        if base_again is not None and head_again is not None:
+            same, masked = compare_without_noise(
+                texts["base"], base_again, texts["head"], head_again)
+            if masked:
+                print(f"NOISE {label} {masked} field(s) masked")
+            if same:
+                continue
     print(f"CHANGED {label}")
     failed = True
     if show:
