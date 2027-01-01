@@ -1,0 +1,130 @@
+# sc2-coach: public base (generic + location-clean).
+# A llama.cpp server with one language model, used only by sc2-replays.
+# The model files are not downloaded: they have to be on the volume (README.md).
+#
+# The overlay has to add what depends on the cluster:
+#   persistentVolumes  one entry named "models", the folder with the model files
+#   nodeSelector       the node that has the folder and the GPU
+#   resources          memory, and one share of the GPU as a device-plugin limit
+# Without the volume the API server refuses the Deployment, so nothing starts.
+workloadType: Deployment
+replicaCount: 1
+strategy:
+  type: Recreate   # never two copies of the model in memory
+
+# The tag is for people, the digest decides. The flags below were tested with
+# this build, so test them again before changing it.
+image:
+  repository: ghcr.io/ggml-org/llama.cpp
+  tag: "full-vulkan-b13880@sha256:cf097aa724c544929da5f5288629ecb626c22452a78f0e3ff62890c957e3d766"
+  pullPolicy: IfNotPresent
+
+command:
+  - /app/llama-server
+args:
+  - --model
+  - /models/Muse-Glimmer-1.5-30B-UD-Q5_K_M.gguf
+  - -ngl
+  - "999"
+  - -c
+  - "32768"
+  - -np
+  - "1"
+  - --jinja
+  # A small helper model guesses ahead, which makes the answer faster.
+  - --spec-type
+  - draft-dflash
+  - -md
+  - /models/dflash/dflash-Muse-Glimmer-1.5-30B-Q8_0.gguf
+  - -ngld
+  - all
+  - --spec-draft-n-max
+  - "8"
+  # After 10 minutes without work the model leaves memory. The next request
+  # loads it again.
+  - --sleep-idle-seconds
+  - "600"
+  - --host
+  - 0.0.0.0
+  - --port
+  - "8080"
+
+containerPort: 8080
+
+volumeMounts:
+  - name: models
+    mountPath: /models
+    readOnly: true
+
+service:
+  enabled: true
+  type: ClusterIP
+  port: 8080
+  targetPort: 8080
+
+# Reached inside the cluster only.
+httproute:
+  enabled: false
+
+# Only /health: it does not wake a sleeping model. GET /slots does, so neither
+# a probe nor monitoring may ask for it.
+probes:
+  enabled: true
+  # /health is not ready before the model is loaded. Up to 6 minutes for that.
+  startup:
+    type: http
+    path: /health
+    port: 8080
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 36
+  liveness:
+    type: http
+    path: /health
+    port: 8080
+    initialDelaySeconds: 0
+    periodSeconds: 30
+    timeoutSeconds: 10
+    failureThreshold: 5
+  readiness:
+    type: http
+    path: /health
+    port: 8080
+    initialDelaySeconds: 0
+    periodSeconds: 15
+    timeoutSeconds: 5
+    failureThreshold: 3
+
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 65534
+  runAsGroup: 65534
+  readOnlyRootFilesystem: true
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: ["ALL"]
+  seccompProfile:
+    type: RuntimeDefault
+
+serviceAccount:
+  create: true
+  name: sc2-coach
+  automountServiceAccountToken: false   # no k8s API access
+
+networkPolicy:
+  enabled: true
+  ingress:
+    gatewayOnly: false
+    customRules:
+      - fromEndpoints:
+          - matchLabels:
+              k8s:io.kubernetes.pod.namespace: sc2-replays
+              k8s:app.kubernetes.io/instance: sc2-replays
+        toPorts:
+          - ports:
+              - port: "8080"
+                protocol: TCP
+  # No outgoing connections at all, DNS included.
+  egress:
+    denyAll: true
+    allowDNS: false
