@@ -68,7 +68,8 @@ scripts/deploy-chaos.sh --dry-run    # show which apps differ, change nothing
 
 - It reads each app's `deploy.chaos.yaml` and only ever targets the
   `k3s-chaos` kube context. `--config-repo PATH` points at the config repo if it
-  is not checked out beside this one.
+  is not checked out beside this one. Every app needs its
+  `chaos/<app>/values.yaml` there, or the script stops before doing anything.
 - Nothing syncs these apps automatically. Rerun the script after merging a chaos
   change.
 - `--dry-run` uses `kubectl diff`, which can miss fields or whole resources that

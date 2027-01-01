@@ -129,6 +129,37 @@ rc=0
 grep -q '^CHANGED echo/' "$TMP/out" || fail "(g) random to fixed not reported"
 echo "ok (g) random fields masked, random to fixed reported"
 
+# (values) value file order, asserted directly
+python3 -I - "$ROOT/scripts" <<'PY' || { echo "FAIL: (values) value file order"; exit 1; }
+import sys
+
+sys.path.insert(0, sys.argv[1])
+sys.dont_write_bytecode = True
+from value_files import value_files
+
+listed = {"valuesFiles": ["values.yaml", "../x/extra.yaml"]}
+cases = [
+    # chart is the app directory, below it, or elsewhere
+    (("a", "a", {}, "rye", True),
+     ["values.yaml", "values.prod.yaml", "$config/rye/a/values.yaml"]),
+    (("a", "a/sub/chart", {}, "rye", True),
+     ["values.yaml", "../../values.prod.yaml", "$config/rye/a/values.yaml"]),
+    (("a", "shared", listed, "rye", True),
+     ["values.yaml", "../x/extra.yaml", "../a/values.prod.yaml",
+      "$config/rye/a/values.yaml", "$config/rye/a/extra.yaml"]),
+    (("a", "shared", listed, "rye", False),
+     ["values.yaml", "../x/extra.yaml", "../a/values.prod.yaml"]),
+    (("a", "a", {}, "chaos", True), ["values.yaml", "$config/chaos/a/values.yaml"]),
+    (("a", "shared", {"valuesFiles": ["../a/values.yaml"]}, "chaos", True),
+     ["../a/values.yaml", "$config/chaos/a/values.yaml"]),
+]
+for args, want in cases:
+    got = value_files(*args)
+    if got != want:
+        sys.exit(f"{args}: {got} != {want}")
+PY
+echo "ok (values) value file order"
+
 # (h) validate.sh picks up the second cluster's deploy.chaos.yaml. Only the
 # report line is checked: the kubectl step has no cluster to talk to on purpose.
 KUBECONFIG=/dev/null "$ROOT/scripts/validate.sh" parakeet >"$TMP/out" 2>&1 || true

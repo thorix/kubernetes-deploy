@@ -10,17 +10,29 @@ trap 'rm -rf "$TMP"' EXIT
 LOG="$TMP/calls"
 export LOG
 
-mkdir -p "$TMP/bin" "$TMP/config/chaos/parakeet"
-echo "replicaCount: 1" >"$TMP/config/chaos/parakeet/values.yaml"
+mkdir -p "$TMP/bin"
+for app in nvidia-device-plugin vault-secrets-operator parakeet ollama-nvidia; do
+  mkdir -p "$TMP/config/chaos/$app"
+  echo "# overlay" >"$TMP/config/chaos/$app/values.yaml"
+done
 
 cat >"$TMP/bin/helm" <<'STUB'
 #!/usr/bin/env bash
 echo "helm $*" >>"$LOG"
 case "$1" in
-  template) echo "secret-marker-in-manifest" ;;
+  template)
+    echo "secret-marker-in-manifest"
+    if [[ -n "${TEMPLATE_FAIL:-}" ]]; then
+      echo "secret-marker-in-template-error" >&2
+      exit 1
+    fi
+    ;;
   upgrade)
     echo "secret-marker-in-notes"
-    [[ "$3" != "${HELM_FAIL:-}" ]] || exit 1
+    if [[ "$3" == "${HELM_FAIL:-}" ]]; then
+      echo "secret-marker-in-upgrade-error" >&2
+      exit 1
+    fi
     ;;
 esac
 STUB
@@ -32,6 +44,7 @@ case " $* " in
   *" diff "*)
     cat >/dev/null
     echo "secret-marker-in-diff"
+    echo "secret-marker-in-diff-error" >&2
     exit "${DIFF_RC:-0}"
     ;;
 esac
@@ -124,6 +137,36 @@ DIFF_RC=2 run 0 --config-repo "$TMP/config" parakeet
 HELM_FAIL=vault-secrets-operator run 1 --config-repo "$TMP/config"
 [[ "$(installed)" == "nvidia-device-plugin vault-secrets-operator" ]] || fail "(f) did not stop: $(installed)"
 echo "ok (f) failures"
+
+# (h) every app needs its overlay; without it nothing at all is called
+for app in $APPS; do
+  rm -rf "$TMP/partial"
+  cp -R "$TMP/config" "$TMP/partial"
+  rm "$TMP/partial/chaos/$app/values.yaml"
+  run 2 --config-repo "$TMP/partial"
+  [[ ! -s "$LOG" ]] || fail "(h) commands ran without the $app overlay"
+  grep -q "$app.*chaos/$app/values\.yaml" "$TMP/out" || fail "(h) missing $app overlay not named"
+  run 2 --config-repo "$TMP/partial" --dry-run "$app"
+  [[ ! -s "$LOG" ]] || fail "(h) dry run ran commands without the $app overlay"
+done
+echo "ok (h) overlays required"
+
+# (i) errors are fixed messages with a command to rerun by hand
+cmd="--kube-context k3s-chaos"
+HELM_FAIL=parakeet run 1 --config-repo "$TMP/config" parakeet
+grep -qx 'ERROR parakeet (helm upgrade failed)' "$TMP/out" || fail "(i) upgrade error"
+grep -q "helm upgrade --install parakeet $ROOT/simple-service .*$cmd.*-f $TMP/config/chaos/parakeet/values.yaml" "$TMP/out" \
+  || fail "(i) no upgrade rerun command"
+TEMPLATE_FAIL=1 run 1 --config-repo "$TMP/config" --dry-run parakeet
+grep -q "helm template parakeet $ROOT/simple-service .*$cmd" "$TMP/out" || fail "(i) no template rerun command"
+DIFF_RC=2 run 1 --config-repo "$TMP/config" --dry-run parakeet
+grep -q "helm template parakeet .*| kubectl --context k3s-chaos -n parakeet diff -f -" "$TMP/out" \
+  || fail "(i) no diff rerun command"
+# a temp chart copy is gone afterwards, so the command names the checkout
+HELM_FAIL=nvidia-device-plugin run 1 --config-repo "$TMP/config" nvidia-device-plugin
+grep -q "helm dependency build $ROOT/nvidia-device-plugin && helm upgrade --install nvidia-device-plugin $ROOT/nvidia-device-plugin " "$TMP/out" \
+  || fail "(i) rerun command for a dependency chart"
+echo "ok (i) error hints"
 
 [[ "$(git -C "$ROOT" status --porcelain --ignored)" == "$status_before" ]] || fail "(g) checkout was written to"
 echo "ok (g) checkout untouched"

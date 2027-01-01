@@ -5,11 +5,14 @@
 # Usage: scripts/deploy-chaos.sh [--config-repo PATH] [--dry-run] [APP...]
 #
 # The config repo defaults to ../kubernetes-config beside the repo root and must
-# exist. Each app is read from <app>/deploy.chaos.yaml. With no APP, all are
-# deployed. --dry-run only reports which apps differ from the cluster.
+# exist, with chaos/<app>/values.yaml for every app being deployed: the base
+# values alone would overwrite a working install. Each app is read from
+# <app>/deploy.chaos.yaml. With no APP, all are deployed. --dry-run only reports
+# which apps differ from the cluster.
 #
-# Output holds app names and helm/kubectl status only. Rendered manifests, diffs
-# and chart notes are never printed, since they can hold private values.
+# Rendered manifests, diffs, chart notes and the errors of helm template and
+# upgrade are never printed, since they can hold private values. A failure prints
+# the command to rerun by hand.
 #
 # Exit: 0 done, 1 an app failed, 2 usage or setup error.
 set -euo pipefail
@@ -85,6 +88,12 @@ def die(reason):
     sys.exit(f"deploy-chaos: {app}: {reason}")
 
 
+# Without it the base values (deny-all network policy, default Vault address)
+# would replace a working install.
+if not os.path.isfile(f"{config_repo}/chaos/{app}/values.yaml"):
+    die(f"missing overlay {config_repo}/chaos/{app}/values.yaml")
+
+
 with open(f"{root}/{app}/deploy.chaos.yaml") as fh:
     doc = yaml.safe_load(fh)
 sources = doc.get("helm") or []
@@ -114,21 +123,25 @@ for ref in value_files(app, chart_path, src, "chaos", True):
 PY
 }
 
-# Read every deploy file and build dependencies before touching the cluster.
-declare -A namespace chart
+# Read every deploy file and overlay before helm or kubectl runs at all.
+declare -A namespace chart source_chart repos
 for app in "${selected[@]}"; do
   plan "$app" >"$tmp/$app.plan" || exit 2
   mapfile -t lines <"$tmp/$app.plan"
   namespace[$app]="${lines[0]}"
   chart[$app]="${lines[1]}"
+  source_chart[$app]="${lines[1]}"
+  repos[$app]="${lines[2]}"
   : >"$tmp/$app.values"
   for file in "${lines[@]:3}"; do printf -- '-f\n%s\n' "$file" >>"$tmp/$app.values"; done
+done
 
-  if [[ "${lines[2]}" != "-" ]]; then
+for app in "${selected[@]}"; do
+  if [[ "${repos[$app]}" != "-" ]]; then
     # Build in a copy, so nothing is written into the checkout.
     cp -R "${chart[$app]}" "$tmp/$app.chart"
     chart[$app]="$tmp/$app.chart"
-    read -ra urls <<<"${lines[2]}"
+    read -ra urls <<<"${repos[$app]}"
     n=0
     for url in "${urls[@]}"; do
       n=$((n + 1))
@@ -140,6 +153,28 @@ for app in "${selected[@]}"; do
   fi
 done
 
+# The helm command to run by hand when debugging. Its output is not filtered.
+# It names the chart in the checkout, since the temp copy is removed on exit.
+manual() {
+  local verb="$1" app="$2" dir="${source_chart[$2]}" values cmd
+  mapfile -t values <"$tmp/$app.values"
+  if [[ "$verb" == upgrade ]]; then
+    cmd=(helm upgrade --install "$app" "$dir" -n "${namespace[$app]}" --create-namespace
+      --kube-context "$CONTEXT" --wait --timeout 5m "${values[@]}")
+  else
+    cmd=(helm template "$app" "$dir" -n "${namespace[$app]}" --no-hooks
+      --kube-context "$CONTEXT" "${values[@]}")
+  fi
+  if [[ "${repos[$app]}" != "-" ]]; then
+    printf 'helm dependency build %q && ' "$dir"
+  fi
+  printf '%q ' "${cmd[@]}"
+}
+
+hint() {
+  echo "to see why, run: $1" >&2
+}
+
 # Print CHANGED or UNCHANGED for one app. Returns 1 if it cannot tell.
 drift() {
   local app="$1" ns="${namespace[$1]}" values found rc=0
@@ -147,7 +182,7 @@ drift() {
   # Helm errors quote values, so they are not echoed.
   helm template "$app" "${chart[$app]}" -n "$ns" --no-hooks --kube-context "$CONTEXT" \
     "${values[@]}" >"$tmp/$app.yaml" 2>/dev/null \
-    || { echo "ERROR $app (helm template failed)"; return 1; }
+    || { echo "ERROR $app (helm template failed)"; hint "$(manual template "$app")"; return 1; }
   found="$(kubectl --context "$CONTEXT" get namespace "$ns" --ignore-not-found -o name)" \
     || { echo "ERROR $app (cannot reach the cluster)"; return 1; }
   # kubectl diff cannot dry-run into a namespace that does not exist yet.
@@ -159,7 +194,11 @@ drift() {
   case $rc in
     0) echo "UNCHANGED $app" ;;
     1) echo "CHANGED $app" ;;
-    *) echo "ERROR $app (kubectl diff failed)"; return 1 ;;
+    *)
+      echo "ERROR $app (kubectl diff failed)"
+      hint "$(manual template "$app")| kubectl --context $CONTEXT -n $ns diff -f -"
+      return 1
+      ;;
   esac
 }
 
@@ -176,7 +215,7 @@ for app in "${selected[@]}"; do
   echo "deploying $app"
   # Chart notes on stdout can quote values.
   helm upgrade --install "$app" "${chart[$app]}" -n "${namespace[$app]}" --create-namespace \
-    --kube-context "$CONTEXT" --wait --timeout 5m "${values[@]}" >/dev/null \
-    || { echo "ERROR $app (helm upgrade failed)" >&2; exit 1; }
+    --kube-context "$CONTEXT" --wait --timeout 5m "${values[@]}" >/dev/null 2>&1 \
+    || { echo "ERROR $app (helm upgrade failed)" >&2; hint "$(manual upgrade "$app")"; exit 1; }
   echo "deployed $app"
 done
