@@ -1,0 +1,142 @@
+{{- /*
+  Optional second Kubernetes auth method, for workloads in a remote cluster to
+  log in with their own ServiceAccount JWTs. Off by default. When enabled:
+
+    AuthEngineMount             sys/auth/<mount.path>/<mount.name>
+    KubernetesAuthEngineConfig  auth/<mount.path>/<mount.name>/config
+    per role: Policy + KubernetesAuthEngineRole
+
+  No reviewer token is stored: Vault calls the remote TokenReview API with the
+  JWT being logged in, so each client ServiceAccount needs a
+  system:auth-delegator binding in the remote cluster.
+
+  The vault-config-operator Vault policy must allow these paths (see README).
+*/ -}}
+{{- with .Values.remoteKubernetesAuth }}
+{{- if .enabled }}
+{{- $path := required "remoteKubernetesAuth.mount.path is required" .mount.path }}
+{{- $name := required "remoteKubernetesAuth.mount.name is required" .mount.name }}
+{{- $mountPath := printf "%s/%s" $path $name }}
+{{- /* Distinct from the in-cluster CRs, which may already use the mount name. */}}
+{{- $crName := $mountPath | replace "/" "-" }}
+{{- $address := .vaultAddress }}
+apiVersion: redhatcop.redhat.io/v1alpha1
+kind: AuthEngineMount
+metadata:
+  name: {{ $crName }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "vault.labels" $ | nindent 4 }}
+spec:
+  connection:
+    address: {{ $address }}
+    tLSConfig:
+      skipVerify: true
+  authentication:
+    path: kubernetes
+    role: vault-config-operator
+    serviceAccount:
+      name: default
+  path: {{ $path }}
+  name: {{ $name }}
+  type: kubernetes
+---
+apiVersion: redhatcop.redhat.io/v1alpha1
+kind: KubernetesAuthEngineConfig
+metadata:
+  name: {{ $crName }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "vault.labels" $ | nindent 4 }}
+spec:
+  connection:
+    address: {{ $address }}
+    tLSConfig:
+      skipVerify: true
+  authentication:
+    path: kubernetes
+    role: vault-config-operator
+    serviceAccount:
+      name: default
+  # The operator writes auth/<path>/<name>/config, so path excludes the name.
+  path: {{ $path }}
+  name: {{ $name }}
+  kubernetesHost: {{ required "remoteKubernetesAuth.kubernetesHost is required" .kubernetesHost | quote }}
+  kubernetesCACert: |
+    {{- required "remoteKubernetesAuth.kubernetesCACert is required" .kubernetesCACert | trim | nindent 4 }}
+  disableLocalCAJWT: true
+  # The operator always sends this field. true matches Vault's default; the
+  # remote TokenReview validates the token, so no issuer is pinned.
+  disableISSValidation: true
+{{- range .roles }}
+{{- $role := required "remoteKubernetesAuth.roles[].name is required" .name }}
+{{- if not .secrets }}
+{{- fail "remoteKubernetesAuth.roles[].secrets is required" }}
+{{- end }}
+{{- range .secrets }}
+{{- if or (contains "*" .) (contains "+" .) }}
+{{- fail (printf "remoteKubernetesAuth.roles[].secrets must not contain * or +: %s" .) }}
+{{- end }}
+{{- end }}
+---
+apiVersion: redhatcop.redhat.io/v1alpha1
+kind: Policy
+metadata:
+  name: {{ $role }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "vault.labels" $ | nindent 4 }}
+spec:
+  connection:
+    address: {{ $address }}
+    tLSConfig:
+      skipVerify: true
+  authentication:
+    path: kubernetes
+    role: vault-config-operator
+    serviceAccount:
+      name: default
+  name: {{ $role }}
+  type: acl
+  policy: |
+    {{- range .secrets }}
+    path "kv/data/{{ . }}" {
+      capabilities = ["read"]
+    }
+    path "kv/metadata/{{ . }}" {
+      capabilities = ["read", "list"]
+    }
+    {{- end }}
+---
+apiVersion: redhatcop.redhat.io/v1alpha1
+kind: KubernetesAuthEngineRole
+metadata:
+  name: {{ $role }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "vault.labels" $ | nindent 4 }}
+spec:
+  connection:
+    address: {{ $address }}
+    tLSConfig:
+      skipVerify: true
+  authentication:
+    path: kubernetes
+    role: vault-config-operator
+    serviceAccount:
+      name: default
+  path: {{ $mountPath }}
+  name: {{ $role }}
+  targetServiceAccounts:
+    - {{ required "remoteKubernetesAuth.roles[].serviceAccount is required" .serviceAccount }}
+  targetNamespaces:
+    targetNamespaces:
+      - {{ required "remoteKubernetesAuth.roles[].namespace is required" .namespace }}
+  audience: vault
+  policies:
+    - {{ $role }}
+  tokenTTL: {{ .tokenTTL | default 3600 }}
+  tokenMaxTTL: {{ .tokenMaxTTL | default 86400 }}
+{{- end }}
+{{- end }}
+{{- end }}
