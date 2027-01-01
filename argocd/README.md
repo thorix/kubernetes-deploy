@@ -76,48 +76,6 @@ Cilium CNI must be installed before ArgoCD (ArgoCD requires pod networking).
    ```
    This removes Helm release tracking so ArgoCD fully manages both.
 
-### Bootstrap on a second cluster (chaos)
-
-A second cluster runs its own Argo CD, which self-manages from this repo. It discovers only `deploy.chaos.yaml` files (the first cluster discovers `deploy.yaml`). Its values overlays come from the private config repo, under `chaos/<app>/values.yaml`. The overlay `chaos/argocd/values.yaml` must set `applicationSet.generator.configPath: "**/deploy.chaos.yaml"`, `applicationSet.generator.clusterName`, `applicationSet.generator.repoURL`, `applicationSet.generator.configRepoURL`, `applicationSet.generator.prodValuesFile: ""` and `clusterInfrastructure.enabled: false`, otherwise the bootstrap generates the first cluster's apps on chaos.
-
-Do not use `deploy.sh` or `application.yaml` here: they target the first cluster's setup. Run these from the repo root on `main`, with the private config repo checked out beside it. The kube context is `k3s-chaos`.
-
-1. Fetch the chart dependency (add the Helm repo first if Helm does not know it):
-   ```bash
-   helm repo add argo https://argoproj.github.io/argo-helm
-   helm dependency build argocd
-   ```
-
-2. Install Argo CD without the ApplicationSet. This also installs its CRDs:
-   ```bash
-   helm install argocd ./argocd -n argocd --create-namespace --kube-context k3s-chaos \
-     -f argocd/values.yaml -f ../kubernetes-config/chaos/argocd/values.yaml \
-     --set applicationSet.enabled=false
-   ```
-
-3. Create the credential Secret for the private config repo. Use a fine-grained, read-only token. Never paste the token into a shared terminal log. `read -rs` keeps it off the screen and out of shell history:
-   ```bash
-   read -rs REPO_TOKEN   # paste the token, then press Enter
-   printf '%s' "$REPO_TOKEN" | kubectl --context k3s-chaos -n argocd create secret generic config-repo-creds \
-     --from-literal=type=git \
-     --from-literal=url=https://github.com/YOUR_ORG/kubernetes-config.git \
-     --from-literal=username=git \
-     --from-file=password=/dev/stdin
-   unset REPO_TOKEN
-   kubectl --context k3s-chaos -n argocd label secret config-repo-creds argocd.argoproj.io/secret-type=repository
-   ```
-
-4. Turn the ApplicationSet on:
-   ```bash
-   helm upgrade --install argocd ./argocd -n argocd --create-namespace --kube-context k3s-chaos \
-     -f argocd/values.yaml -f ../kubernetes-config/chaos/argocd/values.yaml
-   ```
-
-5. Check which applications were generated:
-   ```bash
-   kubectl --context k3s-chaos -n argocd get applications
-   ```
-
 ### Chart Management
 
 Update the ArgoCD chart dependency:

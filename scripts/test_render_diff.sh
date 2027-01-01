@@ -46,7 +46,7 @@ echo "ok (a) HEAD renders unchanged"
 # (b) a label change in simple-service is reported for its consumers
 git clone -q --local --no-hardlinks "$ROOT" "$TMP/repo"
 mkdir -p "$TMP/repo/scripts"
-cp "$ROOT/scripts/render-diff.sh" "$TMP/repo/scripts/"
+cp "$ROOT/scripts/render-diff.sh" "$ROOT/scripts/value_files.py" "$TMP/repo/scripts/"
 sed -i '0,/^  labels:$/s//  labels:\n    render-diff-test: "1"/' "$TMP/repo/simple-service/templates/service.yaml"
 grep -q render-diff-test "$TMP/repo/simple-service/templates/service.yaml" || fail "(b) could not edit service.yaml"
 rc=0
@@ -131,8 +131,8 @@ echo "ok (g) random fields masked, random to fixed reported"
 
 # (h) validate.sh picks up the second cluster's deploy.chaos.yaml. Only the
 # report line is checked: the kubectl step has no cluster to talk to on purpose.
-KUBECONFIG=/dev/null "$ROOT/scripts/validate.sh" argocd >"$TMP/out" 2>&1 || true
-grep -q 'Deploy file: deploy\.chaos\.yaml' "$TMP/out" || fail "(h) validate.sh did not validate argocd/deploy.chaos.yaml"
+KUBECONFIG=/dev/null "$ROOT/scripts/validate.sh" parakeet >"$TMP/out" 2>&1 || true
+grep -q 'Deploy file: deploy\.chaos\.yaml' "$TMP/out" || fail "(h) validate.sh did not validate parakeet/deploy.chaos.yaml"
 echo "ok (h) validate.sh finds deploy.chaos.yaml"
 
 # (h2) naming an app bypasses find_apps, so also check that a run with no
@@ -142,10 +142,9 @@ KUBECONFIG=/dev/null "$ROOT/scripts/validate.sh" >"$TMP/out" 2>&1 || true
 grep -q 'Validating: parakeet ' "$TMP/out" || fail "(h2) validate.sh with no argument did not list parakeet"
 echo "ok (h2) validate.sh with no argument lists chaos-only apps"
 
-# (chaos-glob) the second cluster discovers every deploy.chaos.yaml, so the set
-# must be exactly these apps.
-want="argocd/deploy.chaos.yaml
-nvidia-device-plugin/deploy.chaos.yaml
+# (chaos-glob) deploy-chaos.sh has a fixed app list, so the set of
+# deploy.chaos.yaml files must be exactly these apps.
+want="nvidia-device-plugin/deploy.chaos.yaml
 ollama-nvidia/deploy.chaos.yaml
 parakeet/deploy.chaos.yaml
 vault-secrets-operator/deploy.chaos.yaml"

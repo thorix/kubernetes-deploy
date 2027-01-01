@@ -34,7 +34,7 @@ for arg in "$@"; do
     esac
 done
 
-# Deploy files, one per cluster that can discover an app
+# Deploy files, one per cluster that can deploy an app
 DEPLOY_FILES=(deploy.yaml deploy.chaos.yaml)
 
 # Find all apps with a deploy file, each listed once

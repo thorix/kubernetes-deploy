@@ -1,8 +1,6 @@
 # nvidia-device-plugin deployment
-# syncWave -1: lower sync wave as a hint; GPU pods retry until the PriorityClass exists
 
 namespace: nvidia-device-plugin
-syncWave: "-1"
 
 helm:
 - valuesFiles:
