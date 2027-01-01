@@ -1,0 +1,8 @@
+networkPolicy:
+  enabled: true
+  egress:
+    denyAll: true
+    allowDNS: false
+    extraRules:
+      - toCIDR:
+          - 198.51.100.2/32

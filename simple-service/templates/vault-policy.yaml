@@ -1,4 +1,4 @@
-{{- if and .Values.vault.enabled .Values.vault.secrets }}
+{{- if and .Values.vault.enabled .Values.vault.secrets (ne (toString .Values.vault.manageVault) "false") }}
 apiVersion: redhatcop.redhat.io/v1alpha1
 kind: Policy
 metadata:

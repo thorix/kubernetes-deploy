@@ -12,7 +12,8 @@ metadata:
     {{- include "simple-service.labels" . | nindent 4 }}
 spec:
   serviceName: {{ include "simple-service.fullname" . }}
-  replicas: {{ .Values.replicaCount | default 1 }}
+  {{- /* kindIs, not `default`: `default` treats 0 as unset. */}}
+  replicas: {{ if kindIs "invalid" .Values.replicaCount }}1{{ else }}{{ .Values.replicaCount }}{{ end }}
   selector:
     matchLabels:
       {{- include "simple-service.selectorLabels" . | nindent 6 }}
@@ -34,6 +35,9 @@ spec:
       {{- end }}
       {{- if .Values.hostname }}
       hostname: {{ .Values.hostname }}
+      {{- end }}
+      {{- with .Values.priorityClassName }}
+      priorityClassName: {{ . }}
       {{- end }}
       {{- if .Values.runtimeClassName }}
       runtimeClassName: {{ .Values.runtimeClassName }}

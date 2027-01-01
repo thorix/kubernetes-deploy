@@ -1,0 +1,3 @@
+vault:
+  kubernetes:
+    authDelegator: true

@@ -59,6 +59,9 @@ hostname: ""
 # Example: "nvidia" for NVIDIA GPU nodes
 runtimeClassName: ""
 
+# PriorityClass for the pod (Deployment and StatefulSet)
+priorityClassName: ""
+
 # Service configuration
 service:
   enabled: true
@@ -69,6 +72,10 @@ service:
   # nodePort for NodePort service type
   nodePort: ""
   annotations: {}
+  # Local keeps the client source IP (rendered for NodePort and LoadBalancer only)
+  externalTrafficPolicy: ""
+  # Source CIDRs allowed to reach a LoadBalancer Service (ignored otherwise)
+  loadBalancerSourceRanges: []
   # For multiple ports, use ports array
   # ports:
   # - name: http
@@ -262,6 +269,9 @@ vault:
   address: "http://vault.vault.svc.cluster.local:8200"
   # Skip TLS verification (for dev/self-signed certs)
   skipTLSVerify: true
+  # Manage the Vault Policy and KubernetesAuthEngineRole (needs
+  # vault-config-operator). false skips only those two.
+  manageVault: true
   # KV secrets engine mount path
   mount: "kv"
   # How often to refresh secrets
@@ -278,6 +288,11 @@ vault:
     audience: "vault"
     # Token TTL in seconds
     tokenTTL: 86400
+    # Bind the auth service account to system:auth-delegator, for a Vault that
+    # reviews tokens with the client's own JWT (e.g. Vault in another cluster).
+    # Needs vault.enabled. Use a dedicated service account (serviceAccount.create:
+    # true), otherwise the binding covers the namespace's "default" account.
+    authDelegator: false
   # Secrets to sync from Vault
   # Each entry creates a VaultStaticSecret and adds read permissions to the policy
   # Key is the secret name suffix, value is the Vault path
@@ -305,9 +320,24 @@ networkPolicy:
     denyAll: false
     allowDNS: true
     customRules: []
+    # appended after customRules
+    extraRules: []
   ingress:
     gatewayOnly: false
     customRules: []
+    # appended after customRules
+    extraRules: []
+
+# Standard Kubernetes NetworkPolicy (ingress only), for clusters without Cilium
+k8sNetworkPolicy:
+  enabled: false
+  # NetworkPolicyIngressRule list, passed through. Empty denies all ingress.
+  ingress: []
+  # - from:
+  #     - ipBlock:
+  #         cidr: 192.0.2.10/32
+  #   ports:
+  #     - port: 8080
 
 # cert-manager Certificate for the workload (e.g. backend TLS)
 certificate:

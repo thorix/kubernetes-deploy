@@ -1,0 +1,4 @@
+service:
+  type: LoadBalancer
+  loadBalancerSourceRanges:
+    - 192.0.2.20/32
