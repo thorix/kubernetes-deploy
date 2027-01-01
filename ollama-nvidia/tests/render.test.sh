@@ -52,7 +52,7 @@ for c, cpu, mem in ((init, "4", "3Gi"), (main, "4", "3Gi"), (proxy, "100m", "64M
           "requests == limits == %s on %s" % (want, c.get("name")))
 
 ollama = "ollama/ollama:0.40.26@sha256:668c3d617fb5909328accbb74eb435e2fde5573a6b8227636c6d90fa0abf52b5"
-nginx = "nginxinc/nginx-unprivileged:1.30.6-alpine@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03"
+nginx = "nginxinc/nginx-unprivileged:1.31.7-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e"
 check(main.get("image") == ollama and init.get("image") == ollama, "ollama image pinned")
 check(proxy.get("image") == nginx, "nginx image pinned")
 
