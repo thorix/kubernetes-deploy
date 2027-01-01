@@ -1,0 +1,7 @@
+# nvidia-device-plugin deployment
+
+namespace: nvidia-device-plugin
+
+helm:
+- valuesFiles:
+  - values.yaml

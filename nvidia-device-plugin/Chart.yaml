@@ -1,0 +1,11 @@
+apiVersion: v2
+name: nvidia-device-plugin
+description: NVIDIA device plugin and the GPU PriorityClass for the chaos cluster
+type: application
+version: 0.1.0
+appVersion: "0.20.2"
+
+dependencies:
+  - name: nvidia-device-plugin
+    version: 0.20.2
+    repository: https://nvidia.github.io/k8s-device-plugin

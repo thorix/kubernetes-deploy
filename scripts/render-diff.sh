@@ -80,7 +80,7 @@ git -C "$ROOT" ls-files -z --cached --others --exclude-standard |
   done | xargs -0 -r cp -P --parents -t "$tmp/head")
 
 rc=0
-python3 -I - "$tmp" "$cluster" "$config_repo" "$show" <<'PY' || rc=$?
+python3 -I - "$tmp" "$cluster" "$config_repo" "$show" "$ROOT/scripts" <<'PY' || rc=$?
 import difflib
 import glob
 import hashlib
@@ -102,6 +102,11 @@ def crash(kind, value, tb):
 sys.excepthook = crash
 
 import yaml
+
+# -I leaves the script directory off the path; no bytecode in the checkout.
+sys.path.insert(0, sys.argv[5])
+sys.dont_write_bytecode = True
+from value_files import value_files
 
 tmp, cluster, config_repo, show = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4] == "1"
 
@@ -145,26 +150,6 @@ def plan(tree):
             except Exception:
                 errors.append(f"{app}/{name}")
     return sources, errors
-
-
-def value_files(info):
-    """The ApplicationSet's valueFiles list, in order (relative to the chart)."""
-    app, chart_path, src = info["app"], info["path"], info["src"]
-    listed = "valuesFiles" in src
-    files = list(src["valuesFiles"] or []) if listed else ["values.yaml"]
-    if cluster == "rye":
-        if chart_path == app:
-            files.append("values.prod.yaml")
-        elif chart_path.startswith(app + "/"):
-            files.append("../" * (len(chart_path.split("/")) - 1) + "values.prod.yaml")
-        else:
-            files.append(f"../{app}/values.prod.yaml")
-    if config_repo:
-        if listed:
-            files += [f"$config/{cluster}/{app}/{v.split('/')[-1]}" for v in src["valuesFiles"] or []]
-        else:
-            files.append(f"$config/{cluster}/{app}/values.yaml")
-    return files
 
 
 def resolve(chart_dir, ref):
@@ -219,7 +204,7 @@ def render(tree, info):
     if not build_dependencies(chart_dir):
         return None, "helm dependency build failed"
     args = ["template", info["app"], chart_dir, "-n", info["namespace"], "--include-crds"]
-    for ref in value_files(info):
+    for ref in value_files(info["app"], info["path"], info["src"], cluster, bool(config_repo)):
         path = resolve(chart_dir, ref)
         # ignoreMissingValueFiles: missing files are skipped
         if os.path.isfile(path):

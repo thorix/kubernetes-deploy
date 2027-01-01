@@ -1,0 +1,248 @@
+# Ollama on the chaos GPU node for dictation cleanup. Ollama itself listens on
+# loopback only; the nginx "proxy" sidecar is the single way in. It checks a
+# bearer key and forwards four routes. LiteLLM calls it through the NodePort.
+# Prompts and transcripts are private: never set OLLAMA_DEBUG, never turn on the
+# nginx access log or debug logging.
+#
+# The chaos overlay sets the Vault address and auth mount, the NetworkPolicy
+# ipBlocks (port 11435), and may set the model list or replicaCount.
+
+# -> resources named "ollama-nvidia", Secret "ollama-nvidia-proxy", Vault role
+# "ollama-nvidia"
+nameOverride: ollama-nvidia
+fullnameOverride: ollama-nvidia
+
+image:
+  repository: ollama/ollama
+  tag: "0.40.26@sha256:668c3d617fb5909328accbb74eb435e2fde5573a6b8227636c6d90fa0abf52b5"
+
+replicaCount: 1
+
+# One GPU and one RWO volume: the old pod must go before the new one starts.
+strategy:
+  type: Recreate
+
+runtimeClassName: nvidia
+priorityClassName: dictation-critical
+
+# Metadata only: Ollama is bound to loopback, so this port is not reachable from
+# outside the pod.
+ports:
+- name: loopback
+  containerPort: 11434
+  protocol: TCP
+
+env:
+- name: OLLAMA_HOST
+  value: "127.0.0.1:11434"
+- name: OLLAMA_KEEP_ALIVE
+  value: "-1"
+- name: OLLAMA_MAX_LOADED_MODELS
+  value: "1"
+- name: OLLAMA_NUM_PARALLEL
+  value: "1"
+- name: OLLAMA_CONTEXT_LENGTH
+  value: "4096"
+- name: OLLAMA_FLASH_ATTENTION
+  value: "1"
+- name: OLLAMA_KV_CACHE_TYPE
+  value: "q8_0"
+# The GPU is shared through the runtime class, without an nvidia.com/gpu request.
+- name: NVIDIA_VISIBLE_DEVICES
+  value: "all"
+
+# Guaranteed QoS: requests equal limits, on all three containers.
+resources:
+  requests:
+    cpu: "4"
+    memory: 3Gi
+  limits:
+    cpu: "4"
+    memory: 3Gi
+
+# Kubelet cannot reach a loopback port; the probes live on the sidecar.
+probes:
+  enabled: false
+
+# Model store, mounted in both Ollama containers.
+persistence:
+  enabled: true
+  mountPath: /root/.ollama
+  size: 40Gi
+  storageClass: local-path
+
+# Space-separated models the init container pulls. Overlays override this key.
+extraConfigMaps:
+  models:
+    data:
+      MODELS: "gemma4:12b-it-qat"
+
+# Pulls the models before the pod serves. If a pull fails (registry down) but
+# the model is already on the volume, start with the cached copy.
+initContainers:
+- name: pull-models
+  image: ollama/ollama:0.40.26@sha256:668c3d617fb5909328accbb74eb435e2fde5573a6b8227636c6d90fa0abf52b5
+  command: ["/bin/sh", "-c"]
+  args:
+  - |
+    set -e
+    ollama serve &
+    server=$!
+    tries=0
+    until ollama list >/dev/null 2>&1; do
+      kill -0 "$server"
+      tries=$((tries + 1))
+      [ "$tries" -lt 120 ] || { echo "ollama did not answer after 120 tries" >&2; exit 1; }
+      sleep 1
+    done
+    for m in $MODELS; do
+      ollama pull "$m" || ollama show "$m" >/dev/null
+    done
+  env:
+  - name: OLLAMA_HOST
+    value: "127.0.0.1:11434"
+  - name: MODELS
+    valueFrom:
+      configMapKeyRef:
+        name: ollama-nvidia-models
+        key: MODELS
+  volumeMounts:
+  - name: data
+    mountPath: /root/.ollama
+  resources:
+    requests:
+      cpu: "4"
+      memory: 3Gi
+    limits:
+      cpu: "4"
+      memory: 3Gi
+
+extraContainers:
+- name: proxy
+  image: nginxinc/nginx-unprivileged:1.31.7-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e
+  ports:
+  - name: proxy
+    containerPort: 11435
+    protocol: TCP
+  env:
+  # Keep the key to [A-Za-z0-9_-]: it is substituted into the nginx config.
+  - name: OLLAMA_PROXY_KEY
+    valueFrom:
+      secretKeyRef:
+        name: ollama-nvidia-proxy
+        key: OLLAMA_PROXY_KEY
+  # Substitute only the key; leave nginx's own $variables alone.
+  - name: NGINX_ENVSUBST_FILTER
+    value: "^OLLAMA_PROXY_KEY$"
+  securityContext:
+    runAsNonRoot: true
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop: ["ALL"]
+  resources:
+    requests:
+      cpu: 100m
+      memory: 64Mi
+    limits:
+      cpu: 100m
+      memory: 64Mi
+  # Ready only when Ollama answers; checked from inside the pod.
+  readinessProbe:
+    exec:
+      command: ["wget", "-q", "-T", "3", "-O", "/dev/null", "http://127.0.0.1:11434/api/tags"]
+    periodSeconds: 5
+    timeoutSeconds: 5
+  livenessProbe:
+    tcpSocket:
+      port: 11435
+    periodSeconds: 10
+  volumeMounts:
+  - name: config
+    mountPath: /etc/nginx/templates
+    readOnly: true
+  - name: proxy-conf
+    mountPath: /etc/nginx/conf.d
+  # subPath: mounting the directory would hide the image's own scripts.
+  - name: config
+    mountPath: /docker-entrypoint.d/05-require-key.sh
+    subPath: 05-require-key.sh
+    readOnly: true
+
+volumes:
+# envsubst writes the final config (it holds the key) here, in memory.
+- name: proxy-conf
+  emptyDir:
+    medium: Memory
+    sizeLimit: 1Mi
+
+configMap:
+  enabled: true
+  mountPath: /etc/ollama-proxy-templates
+  # The image entrypoint skips scripts that are not executable.
+  defaultMode: 0555
+  files:
+    # nginx must never start without a real key: an empty one would render
+    # "Bearer " and rest the check on header whitespace trimming.
+    05-require-key.sh: |
+      #!/bin/sh
+      if [ "${#OLLAMA_PROXY_KEY}" -lt 32 ]; then
+          echo "OLLAMA_PROXY_KEY is missing or shorter than 32 characters" >&2
+          exit 1
+      fi
+    default.conf.template: |
+      server {
+          listen 11435;
+          server_tokens off;
+          access_log off;
+
+          # Keep request bodies (transcripts) in memory, never in temp files.
+          client_max_body_size 1m;
+          client_body_buffer_size 1m;
+
+          # Runs before any location is chosen: without the key, every path
+          # answers 401.
+          if ($http_authorization != "Bearer ${OLLAMA_PROXY_KEY}") {
+              return 401;
+          }
+
+          proxy_http_version 1.1;
+          proxy_buffering off;
+          proxy_read_timeout 300s;
+          proxy_set_header Connection "";
+          proxy_set_header Authorization "";
+
+          # Each proxy_pass names its path, so Ollama gets the path nginx
+          # matched, never the raw one the client sent.
+          location = /api/chat { proxy_pass http://127.0.0.1:11434/api/chat; }
+          location = /api/show { proxy_pass http://127.0.0.1:11434/api/show; }
+          location = /api/tags { proxy_pass http://127.0.0.1:11434/api/tags; }
+          location = /v1/chat/completions { proxy_pass http://127.0.0.1:11434/v1/chat/completions; }
+          location / { return 403; }
+      }
+
+service:
+  type: NodePort
+  # Keep the client source IP so the NetworkPolicy can match it.
+  externalTrafficPolicy: Local
+  ports:
+  - name: proxy
+    port: 11434
+    targetPort: 11435
+    nodePort: 31434
+
+serviceAccount:
+  create: true
+
+vault:
+  enabled: true
+  # chaos has no vault-config-operator; policy and role are managed elsewhere.
+  manageVault: false
+  kubernetes:
+    authDelegator: true
+  secrets:
+    proxy: ollama-nvidia/proxy
+
+# Deny all ingress here; the overlay adds the allowed client /32s on 11435.
+k8sNetworkPolicy:
+  enabled: true
+  ingress: []

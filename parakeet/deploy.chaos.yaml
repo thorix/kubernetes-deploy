@@ -1,0 +1,8 @@
+# Parakeet speech-to-text for the dictation stack (chaos GPU node only)
+
+namespace: parakeet
+
+helm:
+- path: simple-service
+  valuesFiles:
+  - ../parakeet/values.yaml
