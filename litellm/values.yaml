@@ -106,8 +106,19 @@ vault:
   secrets:
     app: "litellm/app"
 
-# No HTTPRoute here: routes are set in the private overlay, limited to API
-# paths (never the admin UI or admin API). Callers are allowlisted by namespace.
+# Gateway route: only these API paths, never the admin UI or admin API. Nothing
+# renders until the private overlay sets httproute.hostname (and admits the
+# gateway in networkPolicy.ingress.extraRules). enabled and paths stay here, so
+# an overlay cannot turn the route on without the path limit.
+httproute:
+  enabled: true
+  # Exact: a prefix would also route the sub-paths of each endpoint.
+  pathType: Exact
+  paths:
+  - /v1/audio/transcriptions
+  - /v1/chat/completions
+
+# Callers are allowlisted by namespace.
 networkPolicy:
   enabled: true
   ingress:
