@@ -136,6 +136,35 @@ check replica_unset_renders_one_statefulset '
 assert of("StatefulSet")[0]["spec"]["replicas"] == 1
 ' --set replicaCount=null --set workloadType=StatefulSet
 
+check httproute_default_single_prefix_match '
+[r] = of("HTTPRoute")
+[rule] = r["spec"]["rules"]
+assert rule["matches"] == [{"path": {"type": "PathPrefix", "value": "/"}}]
+' --set httproute.enabled=true --set httproute.hostname=app.example.test
+
+check httproute_empty_paths_is_default '
+assert of("HTTPRoute")[0]["spec"]["rules"][0]["matches"] == [{"path": {"type": "PathPrefix", "value": "/"}}]
+' --set httproute.enabled=true --set httproute.hostname=app.example.test --set-json 'httproute.paths=[]' --set httproute.pathType=Exact
+
+check httproute_paths_render_one_match_each '
+[rule] = of("HTTPRoute")[0]["spec"]["rules"]
+assert rule["matches"] == [{"path": {"type": "PathPrefix", "value": p}} for p in ("/a", "/b/c")]
+[backend] = rule["backendRefs"]
+assert backend == {"name": "app-simple-service", "port": 80}
+' --set httproute.enabled=true --set httproute.hostname=app.example.test --set 'httproute.paths={/a,/b/c}'
+
+check httproute_paths_exact '
+[rule] = of("HTTPRoute")[0]["spec"]["rules"]
+assert rule["matches"] == [{"path": {"type": "Exact", "value": p}} for p in ("/a", "/b/c")]
+' --set httproute.enabled=true --set httproute.hostname=app.example.test --set 'httproute.paths={/a,/b/c}' --set httproute.pathType=Exact
+
+# gatewayOnly adds its rules beside the custom ones, it does not replace them.
+check cnp_gateway_only_keeps_custom_rules '
+r = of("CiliumNetworkPolicy")[0]["spec"]["ingress"]
+assert "ingress" in r[0]["fromEntities"]
+assert [x["fromCIDR"][0] for x in r if "fromCIDR" in x] == ["192.0.2.1/32", "198.51.100.1/32"]
+' -f "$(v cnp-extra-rules)" --set networkPolicy.ingress.gatewayOnly=true
+
 # A chart version bump must not roll pods: checksum annotations stay put.
 checksums() {
   helm template app "$1" -n apps -f "$(v configmaps)" | grep 'checksum/'

@@ -23,9 +23,16 @@ spec:
     {{- end }}
   rules:
     - matches:
+        {{- $paths := (.Values.httproute).paths }}
+        {{- $pathType := "PathPrefix" }}
+        {{- if $paths }}
+        {{- $pathType = (.Values.httproute).pathType | default "PathPrefix" }}
+        {{- end }}
+        {{- range $paths | default (list "/") }}
         - path:
-            type: PathPrefix
-            value: /
+            type: {{ $pathType }}
+            value: {{ . }}
+        {{- end }}
       backendRefs:
         - name: {{ include "simple-service.fullname" . }}
           {{- if (.Values.httproute).port }}
