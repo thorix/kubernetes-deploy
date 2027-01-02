@@ -1,6 +1,7 @@
 # sc2-replays service: public base (generic + location-clean).
 # Takes StarCraft II replay uploads, analyzes them and serves a review website.
-# Replays and the index live on one volume; the app makes no outgoing connections.
+# Replays and the index live on one volume. The app makes one outgoing connection,
+# to the model server sc2-coach, and only when COACH_URL is set (in the overlay).
 workloadType: Deployment
 replicaCount: 1
 strategy:
@@ -114,7 +115,31 @@ networkPolicy:
           - ports:
               - port: "8080"
                 protocol: TCP
-  # No outgoing connections at all, DNS included.
+  # Out: only the model server sc2-coach on its one port. To find it, the app may
+  # ask the cluster DNS for this one name and no other. That needs a DNS rule
+  # (rules.dns), because allowDNS would open every name.
   egress:
     denyAll: true
     allowDNS: false
+    customRules:
+      - toEndpoints:
+          - matchLabels:
+              k8s:io.kubernetes.pod.namespace: kube-system
+              k8s:k8s-app: kube-dns
+        toPorts:
+          - ports:
+              - port: "53"
+                protocol: UDP
+              - port: "53"
+                protocol: TCP
+            rules:
+              dns:
+                - matchName: "sc2-coach-simple-service.sc2-coach.svc.cluster.local"
+      - toEndpoints:
+          - matchLabels:
+              k8s:io.kubernetes.pod.namespace: sc2-coach
+              k8s:app.kubernetes.io/instance: sc2-coach
+        toPorts:
+          - ports:
+              - port: "8080"
+                protocol: TCP

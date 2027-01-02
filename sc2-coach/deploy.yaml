@@ -1,0 +1,6 @@
+namespace: sc2-coach
+
+helm:
+- path: simple-service
+  valuesFiles:
+  - ../sc2-coach/values.yaml
