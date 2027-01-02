@@ -1,0 +1,36 @@
+{{- $octet := "(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])" }}
+{{- $ipv4 := printf "^(%s\\.){3}%s$" $octet $octet }}
+{{- $ip := .Values.targetIP | default "" | toString }}
+{{- if not (regexMatch $ipv4 $ip) }}
+{{- fail (printf "targetIP must be an IPv4 address, got %q" $ip) }}
+{{- end }}
+{{- range .Values.services }}
+---
+# No selector: the EndpointSlice below is the only source of backends.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .name }}
+spec:
+  ports:
+  - name: http
+    port: {{ .port }}
+    protocol: TCP
+---
+apiVersion: discovery.k8s.io/v1
+kind: EndpointSlice
+metadata:
+  name: {{ .name }}-remote
+  labels:
+    kubernetes.io/service-name: {{ .name }}
+    # Marks the slice as hand-managed so the EndpointSlice controller leaves it alone.
+    endpointslice.kubernetes.io/managed-by: remote-gpu
+addressType: IPv4
+endpoints:
+- addresses:
+  - {{ $ip | quote }}
+ports:
+- name: http
+  port: {{ .targetPort }}
+  protocol: TCP
+{{- end }}

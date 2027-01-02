@@ -1,0 +1,12 @@
+# IPv4 address of the GPU host. 192.0.2.10 is a documentation placeholder
+# (TEST-NET-1); the real address comes from a private overlay.
+targetIP: 192.0.2.10
+
+# port is what in-cluster clients use; targetPort is the NodePort on the GPU host.
+services:
+- name: parakeet
+  port: 5092
+  targetPort: 30592
+- name: ollama
+  port: 11434
+  targetPort: 31434

@@ -1,0 +1,5 @@
+apiVersion: v2
+name: litellm-ha-lb
+description: Opt-in, source-restricted LoadBalancer for LiteLLM, for Home Assistant
+type: application
+version: 0.1.0

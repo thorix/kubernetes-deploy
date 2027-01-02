@@ -1,0 +1,8 @@
+# Tailnet node name -> https://<hostname>.<tailnet>.ts.net
+hostname: litellm
+# Dedicated tag so the tailnet policy can allow only the dictation clients.
+# Must be owned by the operator's tag in the tailnet policy (tagOwners).
+tags: "tag:k8s-litellm"
+service:
+  name: litellm
+  port: 4000

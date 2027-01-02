@@ -26,7 +26,9 @@ containerPort: 4000
 envFrom:
 - secretRef:
     # LITELLM_MASTER_KEY, LITELLM_SALT_KEY, DATABASE_URL, ANTHROPIC_API_KEY,
-    # NOUS_API_KEY, OTEL_HEADERS ("Authorization=Bearer <Lens tracing key>")
+    # NOUS_API_KEY, OTEL_HEADERS ("Authorization=Bearer <Lens tracing key>"),
+    # PARAKEET_API_KEY, OLLAMA_PROXY_KEY. VSO syncs every key at the Vault path,
+    # so keys are not listed here; a new one needs a pod restart to show up.
     name: litellm-app
 
 # Every request is traced to Lens over OTLP. Swap for the native Lens
@@ -124,6 +126,9 @@ networkPolicy:
           k8s:io.kubernetes.pod.namespace: legal-advice-api
       - matchLabels:
           k8s:io.kubernetes.pod.namespace: litellm
+      # Tailnet Ingress proxy pods (phone and desktop dictation).
+      - matchLabels:
+          k8s:io.kubernetes.pod.namespace: tailscale
       toPorts:
       - ports:
         - port: "4000"
@@ -139,7 +144,8 @@ networkPolicy:
   # places; anything else is denied, so code that should not be running inside
   # it -- a compromised dependency, say -- has nowhere to send data.
   # Ports are the destination pods' own ports: Cilium matches egress after the
-  # Service translates, and here each Service port equals its container port.
+  # Service translates. In-cluster Service ports here equal their container
+  # ports; the remote-gpu rule below is the exception.
   egress:
     denyAll: true
     # The chart's plain DNS rule has no L7 inspection, and toFQDNs only works on
@@ -185,6 +191,23 @@ networkPolicy:
       toPorts:
       - ports:
         - port: "8080"
+          protocol: TCP
+    # Speech-to-text and dictation cleanup on the remote GPU host, through the
+    # selectorless remote-gpu Services. Cilium matches the backend port after
+    # Service translation, so these are the EndpointSlice ports (30592, 31434),
+    # not the Service ports (5092, 11434).
+    - toServices:
+      - k8sService:
+          serviceName: parakeet
+          namespace: remote-gpu
+      - k8sService:
+          serviceName: ollama
+          namespace: remote-gpu
+      toPorts:
+      - ports:
+        - port: "30592"
+          protocol: TCP
+        - port: "31434"
           protocol: TCP
     # OTEL traces.
     - toEndpoints:
@@ -251,6 +274,32 @@ configMap:
           model: openai/unsloth/gemma-3-4b-it-GGUF:Q4_K_XL
           api_base: http://llama-cpp-service.llama.svc.cluster.local:8080/v1
           api_key: none
+      # --- Dictation: speech-to-text and cleanup on the remote GPU host ---
+      - model_name: stt
+        litellm_params:
+          model: openai/parakeet-tdt-0.6b-v3
+          api_base: http://parakeet.remote-gpu.svc.cluster.local:5092/v1
+          api_key: os.environ/PARAKEET_API_KEY
+        model_info:
+          mode: audio_transcription
+      # Thinking off: reasoning_effort "none" makes LiteLLM's ollama_chat
+      # provider send Ollama `think: false`. Not yet proven live. If thinking
+      # tokens still show up, the alternative is `think: false` here instead,
+      # which LiteLLM passes through to Ollama as a provider-specific param.
+      - model_name: dictation-cleanup
+        litellm_params:
+          model: ollama_chat/gemma4:12b-it-qat
+          api_base: http://ollama.remote-gpu.svc.cluster.local:11434
+          api_key: os.environ/OLLAMA_PROXY_KEY
+          temperature: 0
+          reasoning_effort: "none"
+      - model_name: dictation-cleanup-b      # A/B only, removed after
+        litellm_params:
+          model: ollama_chat/qwen3.5:9b
+          api_base: http://ollama.remote-gpu.svc.cluster.local:11434
+          api_key: os.environ/OLLAMA_PROXY_KEY
+          temperature: 0
+          reasoning_effort: "none"
       # --- Anthropic (any claude-* model id passes through) ---
       - model_name: "claude-*"
         litellm_params:
@@ -300,6 +349,9 @@ configMap:
 
       litellm_settings:
         callbacks: ["prometheus", "otel"]
+        # Keep prompts and replies (dictated text) out of callbacks and traces.
+        # Global: applies to every model and caller.
+        turn_off_message_logging: true
         drop_params: true
         # Holmes investigations can run long; holmes-alert-relay waits 900s.
         request_timeout: 900
@@ -309,3 +361,5 @@ configMap:
         master_key: os.environ/LITELLM_MASTER_KEY
         database_url: os.environ/DATABASE_URL
         store_model_in_db: false
+        # The default, set explicitly: no message text in the spend logs.
+        store_prompts_in_spend_logs: false
