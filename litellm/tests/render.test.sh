@@ -72,6 +72,20 @@ assert ing["spec"] == {
 }, ing["spec"]
 '
 
+# Gateway route: none without a hostname; with one, exactly the two API paths.
+helm template litellm "$root/simple-service" -n litellm -f "$root/litellm/values.yaml" |
+  grep -q '^kind: HTTPRoute' && { echo "FAIL: HTTPRoute without a hostname" >&2; exit 1; }
+helm template litellm "$root/simple-service" -n litellm -f "$root/litellm/values.yaml" \
+  --set httproute.hostname=litellm.example.test | python3 -c '
+import sys, yaml
+
+(route,) = [d for d in yaml.safe_load_all(sys.stdin) if d and d["kind"] == "HTTPRoute"]
+(rule,) = route["spec"]["rules"]
+assert rule["matches"] == [{"path": {"type": "Exact", "value": p}}
+                           for p in ("/v1/audio/transcriptions", "/v1/chat/completions")], rule["matches"]
+assert rule["backendRefs"] == [{"name": "litellm", "port": 4000}], rule["backendRefs"]
+'
+
 # The private overlay is shared with ha-lb: simple-service must ignore haLb.
 base="$(helm template litellm "$root/simple-service" -n litellm -f "$root/litellm/values.yaml")"
 shared="$(helm template litellm "$root/simple-service" -n litellm -f "$root/litellm/values.yaml" \

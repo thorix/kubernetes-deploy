@@ -99,6 +99,13 @@ httproute:
     namespace: kube-system
   # Additional hostnames
   additionalHostnames: []
+  # Route only these paths, one match each. Empty routes everything
+  # (PathPrefix /). Use it to keep the rest of an app off the gateway.
+  paths: []
+  # - /v1/items
+  # Match type for paths: PathPrefix (also matches sub-paths) or Exact (use it
+  # when sub-paths must stay unrouted). Ignored when paths is empty.
+  pathType: PathPrefix
 
 # ServiceAccount configuration
 serviceAccount:

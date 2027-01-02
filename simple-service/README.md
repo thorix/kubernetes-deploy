@@ -136,6 +136,8 @@ hostname (see vikunja or victoriametrics for the pattern). Pure APIs with no UI
 | `httproute.hostname` | Hostname for routing | `""` |
 | `httproute.gateway.name` | Gateway name | `https-gateway` |
 | `httproute.gateway.namespace` | Gateway namespace | `kube-system` |
+| `httproute.paths` | Paths to route, one match each; empty routes `/` | `[]` |
+| `httproute.pathType` | `PathPrefix` or `Exact`, for `paths` | `PathPrefix` |
 
 ### Probes
 

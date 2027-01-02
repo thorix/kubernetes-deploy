@@ -54,7 +54,7 @@ podAnnotations:
 
 service:
   port: 4000
-  # Listed without a link: LiteLLM is internal-only (admin UI unexposed).
+  # Listed without a link: the LiteLLM admin UI is unexposed.
   annotations:
     gethomepage.dev/enabled: "true"
     gethomepage.dev/name: "LiteLLM"
@@ -106,7 +106,19 @@ vault:
   secrets:
     app: "litellm/app"
 
-# Internal only: no HTTPRoute. Callers are allowlisted by namespace.
+# Gateway route: only these API paths, never the admin UI or admin API. Nothing
+# renders until the private overlay sets httproute.hostname (and admits the
+# gateway in networkPolicy.ingress.extraRules). enabled and paths stay here, so
+# an overlay cannot turn the route on without the path limit.
+httproute:
+  enabled: true
+  # Exact: a prefix would also route the sub-paths of each endpoint.
+  pathType: Exact
+  paths:
+  - /v1/audio/transcriptions
+  - /v1/chat/completions
+
+# Callers are allowlisted by namespace.
 networkPolicy:
   enabled: true
   ingress:
@@ -126,7 +138,7 @@ networkPolicy:
           k8s:io.kubernetes.pod.namespace: legal-advice-api
       - matchLabels:
           k8s:io.kubernetes.pod.namespace: litellm
-      # Tailnet Ingress proxy pods (phone and desktop dictation).
+      # Tailnet Ingress proxy pods (phone dictation).
       - matchLabels:
           k8s:io.kubernetes.pod.namespace: tailscale
       toPorts:
